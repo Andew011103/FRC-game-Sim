@@ -33,7 +33,7 @@
     "maxSpeed": 4.77,
     "maxAccel": 10,
     "grip": 1.15,
-    "maxAngularSpeed": 9.5
+    "maxAngularSpeed": 6.17
   },
   "subsystems": [
     {

@@ -168,7 +168,9 @@ export function robotTags(def: RobotDefinition, lowBarClearance: number): string
   // Two tags are hard to tell from the parts alone, so an official robot may set them itself.
   if (def.dualIntake ?? of('intake').length >= 2) tags.push('Dual intake');
   if (of('intake').some((part) => part.outtake === true)) tags.push('Outtake');
-  if (of('hopper').some((part) => part.expandable === true)) tags.push('Expanding hopper');
+  const expanding = of('hopper').filter((part) => part.expandable === true);
+  if (expanding.some((part) => part.extensionType === 'net')) tags.push('Hopper net');
+  if (expanding.some((part) => part.extensionType !== 'net')) tags.push('Expanding hopper');
   if (of('hopper').some((part) => part.openTop === true)) tags.push('Open top');
   const shooters = of('shooter');
   if (shooters.length === 0) tags.push('No shooter');
@@ -180,6 +182,7 @@ export function robotTags(def: RobotDefinition, lowBarClearance: number): string
   else if (ranges.some((range) => range < 360)) tags.push('Limited turret');
   else if (turrets.length > 0 && !double) tags.push('Turret');
   if (double) tags.push('Double turret');
+  if (shooters.some((part) => part.fixedHood === true)) tags.push('Fixed hood');
   if (of('blocker').length > 0) tags.push('Shot blocker');
   if (of('climber').length > 0) tags.push('Climber');
   return tags;

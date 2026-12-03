@@ -132,7 +132,8 @@ class Intake implements Subsystem {
       if (gapX * gapX + gapY * gapY + gapZ * gapZ > pull * pull) continue;
 
       robot.store(sim, i);
-      this.cooldown = 1 / (this.settings.rate * robot.boost.intakeSpeed);
+      // The fuel already in the hopper bears down on the intake, slowing it a little for each piece.
+      this.cooldown = 1 / (this.settings.rate * robot.boost.intakeSpeed * robot.intakeLoad());
       return;
     }
   }

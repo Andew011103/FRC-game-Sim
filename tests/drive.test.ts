@@ -31,6 +31,31 @@ describe('driving', () => {
     sim.dispose();
   });
 
+  it('swerve modules take a moment to swing round, but reverse at once by driving backward', () => {
+    // How long after the stick changes the robot first moves at 0.3 m/s the new way.
+    const reaction = (driveX: number, driveY: number, along: 'x' | 'z', sign: number): number => {
+      const sim = new SimWorld(testField());
+      const robot = sim.addRobot(testRobot('swerve-shooter'));
+      run(sim, STOP, 0.5);
+      let t = 0;
+      for (let i = 0; i < 60; i++) {
+        sim.step([input({ driveX, driveY })]);
+        t += 1 / 60;
+        if (sign * robot.body.linvel()[along] > 0.3) break;
+      }
+      sim.dispose();
+      return t;
+    };
+    // From rest the wheels point forward: driving forward starts at once, sideways after a quarter turn.
+    const forward = reaction(0, 1, 'x', 1);
+    const sideways = reaction(1, 0, 'z', 1);
+    const backward = reaction(0, -1, 'x', -1);
+    expect(sideways - forward).toBeGreaterThan(0.06);
+    expect(sideways - forward).toBeLessThan(0.15);
+    // Backward needs no swing: the wheels drive the other way.
+    expect(Math.abs(backward - forward)).toBeLessThan(0.02);
+  });
+
   it('swerve strafes right without turning', () => {
     const sim = new SimWorld(testField());
     const robot = sim.addRobot(testRobot('swerve-shooter'));

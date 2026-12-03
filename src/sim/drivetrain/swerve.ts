@@ -9,9 +9,20 @@ export interface SwerveContext {
   fieldCentric: boolean;
   /** +1 for a driver looking along +X (blue), -1 for red. */
   driverSign: number;
-  /** Last steering direction of each wheel in robot space; updated in place. */
+  /** Where each wheel points now, in robot space; turned toward the command a little each step. */
   lastDirs: Vec3[];
+  /** Seconds in this step, for how far the wheels can turn. */
+  dt: number;
 }
+
+/**
+ * How fast a swerve module swings its wheel round, in radians per second. A
+ * real module takes about a tenth of a second to turn 90 degrees, so a robot
+ * hesitates for a moment when its direction changes sharply.
+ */
+export const STEER_RATE = 15;
+/** A module drives once its wheel points within this of the way it should go. */
+const ALIGNED = (25 * Math.PI) / 180;
 
 /** Turns stick input into a direction and speed for each swerve module. */
 export function swerveCommands(def: SwerveDef, input: DriverInput, ctx: SwerveContext): WheelCommand[] {
@@ -48,13 +59,32 @@ export function swerveCommands(def: SwerveDef, input: DriverInput, ctx: SwerveCo
   const inverseRot = conjugate(ctx.rot);
   return velocities.map((velocity, i) => {
     const speed = Math.hypot(velocity.x, velocity.z) * limit;
+    const current = ctx.lastDirs[i];
     if (speed < 0.01) {
       // No command: hold the last steering angle and brake.
-      return { dir: rotate(ctx.rot, ctx.lastDirs[i]), speed: 0, lateralGrip: 1 };
+      return { dir: rotate(ctx.rot, current), speed: 0, lateralGrip: 1 };
     }
-    const dir = normalize(velocity);
-    ctx.lastDirs[i] = rotate(inverseRot, dir);
-    return { dir, speed, lateralGrip: 1 };
+    // Where the wheel should point, in robot space. A wheel more than a quarter turn away
+    // points the opposite way and drives backward instead, as real modules do.
+    let want = rotate(inverseRot, normalize(velocity));
+    let sign = 1;
+    if (want.x * current.x + want.z * current.z < 0) {
+      want = v3(-want.x, 0, -want.z);
+      sign = -1;
+    }
+    // It swings toward that at the module's own rate.
+    const now = Math.atan2(current.z, current.x);
+    const error = Math.atan2(want.z, want.x) - now;
+    const wrapped = Math.atan2(Math.sin(error), Math.cos(error));
+    const step = Math.max(-STEER_RATE * ctx.dt, Math.min(STEER_RATE * ctx.dt, wrapped));
+    const angle = now + step;
+    const pointing = v3(Math.cos(angle), 0, Math.sin(angle));
+    ctx.lastDirs[i] = pointing;
+    // Until it is nearly there it holds still, then drives as much as points the right way, as
+    // modules are usually programmed to: driving while still swinging would twist the robot.
+    const left = Math.abs(wrapped - step);
+    const along = left > ALIGNED ? 0 : Math.cos(left);
+    return { dir: rotate(ctx.rot, pointing), speed: sign * speed * along, lateralGrip: 1 };
   });
 }
 

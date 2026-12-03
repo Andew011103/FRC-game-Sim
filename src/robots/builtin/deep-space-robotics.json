@@ -33,7 +33,7 @@
     "maxSpeed": 5.4,
     "maxAccel": 10.5,
     "grip": 1.1,
-    "maxAngularSpeed": 9
+    "maxAngularSpeed": 5.85
   },
   "subsystems": [
     {
@@ -89,7 +89,7 @@
       "color": "#454545",
       "face": "back",
       "yaw": 0,
-      "pitch": 66,
+      "pitch": 64,
       "speed": 9.5,
       "lanes": 3,
       "rate": 4.3,
@@ -106,6 +106,7 @@
       "turretRange": 360,
       "canPass": true,
       "aimsRobot": false,
+      "fixedHood": true,
       "autoRange": true,
       "slowInAuto": false,
       "autoRate": 3,

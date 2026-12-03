@@ -19,6 +19,8 @@ interface FieldBase {
   showIf?: string;
   /** Hidden in the builder when this other (boolean) setting is on. */
   hideIf?: string;
+  /** Only shown in the builder when this other setting has this value. */
+  showWhen?: { key: string; value: unknown };
   /** Shape fields are listed together in the builder, apart from what the mechanism does. */
   group?: 'shape';
 }
@@ -132,6 +134,17 @@ export interface PartView {
   outline?: { x: number; z: number }[];
   /** Lights: drawn glowing in their color, which can change from moment to moment. */
   glow?: boolean;
+  /** Netting: drawn see-through, with a diamond grid that stretches with the part. */
+  pattern?: 'net';
+  /** For netting: the grid's color, and the color and strength (0 to 1) of the see-through panels. */
+  netColors?: { line: string; tint: string; opacity: number };
+  /**
+   * A shape that changes with the part's size, such as a net stretching out
+   * of a hopper with cut corners: its outline seen from above, for a size,
+   * scaled to a box of size 1. Worked out wherever the part is drawn, so it
+   * follows the size on every player's screen.
+   */
+  shapeAt?: (size: [number, number, number]) => { x: number; z: number }[];
   size: [number, number, number];
   color: string;
   opacity?: number;
@@ -159,6 +172,8 @@ export interface Subsystem {
   reset(): void;
   /** How many game pieces this subsystem lets the robot hold right now. */
   capacity?(): number;
+  /** For hoppers: the share, 0 to 1, by which the weight of the fuel in it slows the robot's intakes. */
+  intakeDrag?(): number;
   /** Whether a deployable mechanism is currently out. */
   readonly deployed?: boolean;
   /**

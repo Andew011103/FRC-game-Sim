@@ -7,7 +7,7 @@ import { findRobot } from '../src/robots';
 import { initPhysics } from '../src/sim/world';
 import { input } from './helpers';
 
-const poofs = () => findRobot('cheesy-poofs');
+const poofs = () => findRobot('the-cheesy-poofs');
 const simbotics = () => findRobot('simbotics');
 
 function setup(players = 2): MatchSetup {
@@ -162,20 +162,20 @@ describe('multiplayer', () => {
       clientEnd.send(JSON.stringify({ type: 'join', protocol, name: 'x', robot }));
       return refused;
     };
-    expect(join('cheesy-poofs', PROTOCOL + 1)).toMatch(/version/);
+    expect(join('the-cheesy-poofs', PROTOCOL + 1)).toMatch(/version/);
     expect(join(42)).toMatch(/robot/);
-    for (let i = 0; i < 5; i++) expect(join('cheesy-poofs')).toBe('');
+    for (let i = 0; i < 5; i++) expect(join('the-cheesy-poofs')).toBe('');
     expect(host.players.filter((player) => player.seat?.alliance === 'red').length).toBe(3);
     // The seventh player has no station left and watches.
-    expect(join('cheesy-poofs')).toBe('');
+    expect(join('the-cheesy-poofs')).toBe('');
     expect(host.players[6].seat).toBeNull();
     host.start('rebuilt-2026', {}, 'practice');
     expect(host.sim!.robots.length).toBe(6);
     // Someone arriving mid-match watches too.
-    expect(join('cheesy-poofs')).toBe('');
+    expect(join('the-cheesy-poofs')).toBe('');
     expect(host.players[7].seat).toBeNull();
-    for (let i = 0; i < 8; i++) join('cheesy-poofs');
-    expect(join('cheesy-poofs')).toMatch(/full/);
+    for (let i = 0; i < 8; i++) join('the-cheesy-poofs');
+    expect(join('the-cheesy-poofs')).toMatch(/full/);
     host.close();
     host.sim!.dispose();
   });
@@ -193,25 +193,25 @@ describe('multiplayer', () => {
     const robotOf = (client: ClientSession) => host.players.find((player) => player.id === client.id)!.robot.id;
 
     // By default everyone picks their own.
-    red2.request({ type: 'robot', id: red2.id!, robot: 'cheesy-poofs' });
-    red2.request({ type: 'robot', id: red1.id!, robot: 'cheesy-poofs' });
-    expect(robotOf(red2)).toBe('cheesy-poofs');
+    red2.request({ type: 'robot', id: red2.id!, robot: 'the-cheesy-poofs' });
+    red2.request({ type: 'robot', id: red1.id!, robot: 'the-cheesy-poofs' });
+    expect(robotOf(red2)).toBe('the-cheesy-poofs');
     expect(robotOf(red1)).toBe('simbotics');
 
     // Player 1 of each alliance picks for their alliance.
     host.setSettings({ robotRights: 'captain' });
     red1.request({ type: 'robot', id: red2.id!, robot: 'simbotics' });
-    red1.request({ type: 'robot', id: blue2.id!, robot: 'cheesy-poofs' });
-    red2.request({ type: 'robot', id: red2.id!, robot: 'cheesy-poofs' });
+    red1.request({ type: 'robot', id: blue2.id!, robot: 'the-cheesy-poofs' });
+    red2.request({ type: 'robot', id: red2.id!, robot: 'the-cheesy-poofs' });
     expect(robotOf(red2)).toBe('simbotics');
     expect(robotOf(blue2)).toBe('simbotics');
 
     // Only the host.
     host.setSettings({ robotRights: 'host' });
-    red1.request({ type: 'robot', id: red1.id!, robot: 'cheesy-poofs' });
+    red1.request({ type: 'robot', id: red1.id!, robot: 'the-cheesy-poofs' });
     expect(robotOf(red1)).toBe('simbotics');
-    host.request(0, { type: 'robot', id: red1.id!, robot: 'cheesy-poofs' });
-    expect(robotOf(red1)).toBe('cheesy-poofs');
+    host.request(0, { type: 'robot', id: red1.id!, robot: 'the-cheesy-poofs' });
+    expect(robotOf(red1)).toBe('the-cheesy-poofs');
 
     // A guest cannot take a station someone holds; the host can, and the two swap.
     blue2.request({ type: 'seat', id: blue2.id!, seat: { alliance: 'red', station: 1 } });

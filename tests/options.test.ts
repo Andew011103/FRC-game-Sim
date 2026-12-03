@@ -72,6 +72,13 @@ describe('match options', () => {
     // Simulates over half a minute of a full field.
   }, 60000);
 
+  it('Milstein Final 2 never throws, and says so on the menu', () => {
+    expect(humanPlayerScore('milstein', 10, 6)).toBe(0);
+    const option = configuredGame('rebuilt-2026').options!.find((spec) => spec.key === 'humanPlayer');
+    const choices = option?.kind === 'choice' ? option.options : [];
+    expect(choices.find((choice) => choice.value === 'milstein')?.label).toBe('Milstein Final 2 · 0/s · 0% in');
+  }, 30000);
+
   it('with the outpost switched off, fuel against that wall stays on the field', () => {
     const sim = new SimWorld(rebuilt({ outpost: false }));
     sim.pieces.release(0, { x: -8.1, y: 0.08, z: 3.3 }, { x: -2, y: 0, z: 0 });

@@ -8,7 +8,7 @@ import { NO_BOOST, boostsOf, cleanPowerUp, freshPowerState, type Boosts, type Po
 import { swerveCommands } from './drivetrain/swerve';
 import { tankCommands } from './drivetrain/tank';
 import { applyWheelForces, buildRig, type WheelRig, type WheelState } from './drivetrain/wheels';
-import { add, clamp, cross, quatFromYaw, sub, v3, yawOf, type Quat, type Vec3 } from './math';
+import { add, clamp, cross, quatFromYaw, scale, sub, v3, yawOf, type Quat, type Vec3 } from './math';
 import { createSubsystems } from './subsystems';
 import type { Subsystem } from './subsystems/types';
 import { FIELD_ONLY_GROUPS, LOOSE_ONLY_GROUPS, LOW_BAR_ONLY_GROUPS, MOVING_GROUPS, underLowBars } from './groups';
@@ -19,6 +19,9 @@ const SKIRT_GAP = 0.015;
 
 /** How tall a robot labelled as a bump robot counts as, for low bars only. */
 const BUMP_ROBOT_HEIGHT = 1.0;
+
+/** However full the hopper, the intakes keep at least this share of their rate. */
+const MIN_INTAKE_LOAD = 0.1;
 
 export class SimRobot {
   readonly body: RigidBody;
@@ -40,6 +43,11 @@ export class SimRobot {
   climbing = false;
   /** The power-up its driver equipped from the Shop, if any. */
   readonly powerUp: PowerUp | null;
+  /** The robot's own mass, centre of mass and inertia, before any fuel it carries. */
+  private readonly emptyMass: { mass: number; com: Vec3; inertia: Vec3 };
+  /** How many pieces the robot's mass was last worked out with. */
+  private massFor = 0;
+
   /** Set when this robot's driver presses the human player's drop key, until the game's rules take it. */
   humanDropAsked = false;
   private humanDropHeld = false;
@@ -86,6 +94,7 @@ export class SimRobot {
       m * (4 * hx * hx + 4 * hz * hz),
       m * (4 * hx * hx + 4 * hy * hy),
     );
+    this.emptyMass = { mass: chassis.mass, com: v3(0, comHeight - this.rig.rideHeight, 0), inertia };
 
     // A robot labelled as a trench robot ignores low bars altogether.
     const underBars = def.traversal === 'trench';
@@ -199,6 +208,7 @@ export class SimRobot {
   step(sim: SimWorld, input: DriverInput): void {
     this.prevPos = this.position();
     this.prevRot = this.rotation();
+    this.carry(sim);
 
     this.stepPower(input);
     // A press asks the alliance's human player to drop their chute; the game's rules answer it.
@@ -215,6 +225,7 @@ export class SimRobot {
             fieldCentric: this.fieldCentric,
             driverSign: this.alliance === 'blue' ? 1 : -1,
             lastDirs: this.lastDirs,
+            dt: this.dt,
           })
         : tankCommands(drivetrain, drive, rot, this.rig.mounts);
     if (!this.climbing) applyWheelForces(sim.world, this.body, this.boostedRig, commands, this.wheels, this.dt);
@@ -308,6 +319,30 @@ export class SimRobot {
   /** The highest tower level any of this robot's climbers has reached (0 when on the floor). */
   climbLevel(): number {
     return Math.max(0, ...this.subsystems.map((subsystem) => subsystem.climbLevel ?? 0));
+  }
+
+  /**
+   * The share of their full rate the intakes work at: the fuel already held
+   * weighs on them, so each piece slows them a little, never below a tenth.
+   */
+  intakeLoad(): number {
+    const drag = this.subsystems.reduce((total, subsystem) => total + (subsystem.intakeDrag?.() ?? 0), 0);
+    return Math.max(MIN_INTAKE_LOAD, 1 - drag);
+  }
+
+  /**
+   * The fuel a robot holds adds to its weight: a full robot is heavier, so
+   * it speeds up and turns more slowly and is harder to push. Worked out again
+   * whenever the number of pieces held changes.
+   */
+  private carry(sim: SimWorld): void {
+    if (this.held.length === this.massFor) return;
+    this.massFor = this.held.length;
+    const { mass, com, inertia } = this.emptyMass;
+    const load = this.held.reduce((total, piece) => total + (sim.pieces.masses[piece] ?? 0), 0);
+    // The fuel is spread through the robot much as its own weight is, so it adds inertia in the same proportion.
+    const grow = (mass + load) / mass;
+    this.body.setAdditionalMassProperties(mass + load, com, scale(inertia, grow), { x: 0, y: 0, z: 0, w: 1 }, true);
   }
 
   /** How many game pieces the robot can hold right now. */

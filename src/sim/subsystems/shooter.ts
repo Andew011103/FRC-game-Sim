@@ -44,6 +44,12 @@ interface ShooterSettings extends Shape {
    */
   aimsRobot: boolean;
   autoRange: boolean;
+  /**
+   * A fixed hood: every shot leaves at the shooter's own launch angle, and
+   * the speed alone is chosen for the distance, up to its top speed. Beyond
+   * what top speed reaches at that angle, shots fall short.
+   */
+  fixedHood: boolean;
   slowInAuto: boolean;
   autoRate: number;
   tiltCorrection: boolean;
@@ -55,6 +61,14 @@ interface ShooterSettings extends Shape {
    * `burstLength` seconds. `burstFrequency` is how many bursts start a second, on average.
    */
   burst: boolean;
+  /**
+   * Fire rate that changes with how full the robot is, as when a full hopper
+   * pushes fuel into the shooter harder: `fullRateMultiplier` times the usual
+   * rate when full, the usual rate when half full, and the usual rate divided
+   * by it when nearly empty, changing smoothly in between.
+   */
+  rateByFullness: boolean;
+  fullRateMultiplier: number;
   burstRate: number;
   burstFrequency: number;
   burstLength: number;
@@ -69,6 +83,20 @@ export function averageRate(settings: { rate: number; burst?: boolean; burstRate
   if (!settings.burst || !settings.burstFrequency || !settings.burstLength) return settings.rate;
   const share = settings.burstLength / (settings.burstLength + 1 / settings.burstFrequency);
   return settings.rate * (1 - share) + (settings.burstRate ?? settings.rate) * share;
+}
+
+/**
+ * For a shooter whose fire rate changes with how full the robot is: the share
+ * of its usual rate at this fullness, from 0 (empty) to 1 (full). It is the
+ * multiplier when full, 1 when half full and one over the multiplier when
+ * empty, growing by the same factor for each step in between, so the rate
+ * changes smoothly and the two halves mirror each other.
+ */
+export function fullnessScale(settings: { rateByFullness?: boolean; fullRateMultiplier?: number }, fullness: number): number {
+  const multiplier = settings.fullRateMultiplier ?? 1;
+  if (!settings.rateByFullness || !(multiplier > 0)) return 1;
+  const share = Math.min(1, Math.max(0, fullness));
+  return multiplier ** (2 * share - 1);
 }
 
 const GRAVITY = 9.81;
@@ -89,6 +117,19 @@ const RELEASE_OFFSET = 0.12;
 const BLOCKED_BOUNCE = 0.2;
 /** A shooter that adjusts its launch angle never goes flatter than this. */
 const MIN_PITCH = 10 * DEG;
+
+/**
+ * For a fixed hood: the speed that carries a piece launched at `pitch` to a
+ * point `distance` away and `rise` higher, up to `topSpeed`. A point too far,
+ * or too high for that angle, gets top speed.
+ */
+export function fixedHoodLaunch(distance: number, rise: number, pitch: number, topSpeed: number): { pitch: number; speed: number } {
+  const d = distance - RELEASE_OFFSET * Math.cos(pitch);
+  const h = rise - RELEASE_OFFSET * Math.sin(pitch);
+  const denominator = 2 * Math.cos(pitch) ** 2 * (d * Math.tan(pitch) - h);
+  const needed = denominator > 0 && d > 0 ? Math.sqrt((GRAVITY * d ** 2) / denominator) : Infinity;
+  return { pitch, speed: Math.min(topSpeed, needed) };
+}
 
 /**
  * The launch angle and speed that carry a piece from the top of the shooter
@@ -230,12 +271,14 @@ class Shooter implements Subsystem {
     if (!aim) return { muzzle, bearing: null, speed: s.speed, pitch: fixedPitch };
     const target = aim.point;
     // A pass is lobbed to a spot on the floor, so its speed always suits the distance.
-    const ranging = s.autoRange || aim.pass;
+    const ranging = s.autoRange || s.fixedHood || aim.pass;
 
     const launch = (point: Vec3): { pitch: number; speed: number } => {
       if (!ranging) return { pitch: fixedPitch, speed: s.speed };
-      // Pick the launch whose arc passes through the point.
       const distance = Math.hypot(point.x - muzzle.x, point.z - muzzle.z);
+      // A fixed hood keeps its angle, passes included, and changes only its speed.
+      if (s.fixedHood) return fixedHoodLaunch(distance, point.y - muzzle.y, fixedPitch, s.speed);
+      // Pick the launch whose arc passes through the point.
       return launchFor(distance, point.y - muzzle.y, fixedPitch, s.speed);
     };
 
@@ -338,7 +381,7 @@ class Shooter implements Subsystem {
     }
     // Some robots are set to fire at a different rate while they drive themselves.
     const usual = this.burstLeft > 0 ? s.burstRate : s.slowInAuto && sim.match?.phase.id === 'auto' ? s.autoRate : s.rate;
-    const rate = usual * robot.boost.fireRate;
+    const rate = usual * robot.boost.fireRate * fullnessScale(s, robot.held.length / Math.max(1, robot.capacity()));
     const wasFiring = this.firing;
     // A turret normally fires while it is still turning. Given an aim delay, it lines up first, like a fixed shooter.
     // A turreted dumper swung as far as it goes waits for the robot, like a fixed shooter.
@@ -452,12 +495,23 @@ export const shooterSpec: SubsystemSpec = {
       ],
     },
     { key: 'yaw', label: 'Angle off that face', kind: 'number', default: 0, min: -45, max: 45, unit: '°' },
-    { key: 'pitch', label: 'Steepest launch angle', kind: 'number', default: 60, min: 10, max: 85, unit: '°' },
+    { key: 'pitch', label: 'Steepest launch angle (with a fixed hood, its only angle)', kind: 'number', default: 60, min: 10, max: 85, unit: '°' },
     { key: 'speed', label: 'Top launch speed', kind: 'number', default: 9, min: 1, max: 18, unit: 'm/s' },
     { key: 'lanes', label: 'Pieces wide', kind: 'number', default: 1, min: 1, max: 6, step: 1, unit: 'lanes' },
     { key: 'rate', label: 'Fire rate, each lane', kind: 'number', default: 6, min: 0.5, max: 32, unit: 'pieces/s' },
     { key: 'spread', label: 'Inaccuracy', kind: 'number', default: 1.5, min: 0, max: 15, unit: '°' },
     { key: 'timingJitter', label: 'Uneven shot timing', kind: 'number', default: 30, min: 0, max: 90, step: 1, unit: '%' },
+    { key: 'rateByFullness', label: 'Fire rate changes with how full the robot is', kind: 'boolean', default: false },
+    {
+      key: 'fullRateMultiplier',
+      label: 'Fire rate multiplier when full (half full: the usual rate; nearly empty: the usual rate divided by this)',
+      kind: 'number',
+      default: 1.5,
+      min: 0.2,
+      max: 5,
+      step: 0.05,
+      showIf: 'rateByFullness',
+    },
     { key: 'burst', label: 'Fires in bursts (a spinning indexer)', kind: 'boolean', default: false },
     {
       key: 'burstRate',
@@ -514,7 +568,13 @@ export const shooterSpec: SubsystemSpec = {
       default: false,
       hideIf: 'turret',
     },
-    { key: 'autoRange', label: 'Adjusts speed and angle for distance', kind: 'boolean', default: false },
+    {
+      key: 'fixedHood',
+      label: 'Fixed hood: always the same launch angle, with the speed changed for the distance',
+      kind: 'boolean',
+      default: false,
+    },
+    { key: 'autoRange', label: 'Adjusts speed and angle for distance', kind: 'boolean', default: false, hideIf: 'fixedHood' },
     { key: 'slowInAuto', label: 'Different fire rate in auto', kind: 'boolean', default: false },
     { key: 'autoRate', label: 'Fire rate in auto, each lane', kind: 'number', default: 3, min: 0.5, max: 32, unit: 'pieces/s', showIf: 'slowInAuto' },
     { key: 'tiltCorrection', label: 'Corrects for the robot leaning (on the bump or on fuel)', kind: 'boolean', default: false },

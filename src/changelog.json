@@ -2,12 +2,22 @@
   "entries": [
     {
       "title": "Speed Presets and HP update",
-      "date": "2026-11-25",
+      "date": "2026-12-03",
       "changes": [
         "Burst fire for shooters with spinning indexers",
         "Robot top speeds scaled down 10%",
-        "Speed presets slow turning too",
-        "Human player drops the 24 balls if you press H"
+        "Speed presets slow turning",
+        "Outpost drops fuel built up from the intake",
+        "Fixed hood shooters and tag",
+        "Robot turn speeds scaled down (median 6.5 rad/s)",
+        "Top speed and acceleration capped at realistic limits",
+        "Swerve modules pause when swinging round",
+        "Milstein Final 2 human player",
+        "Hopper nets that stretch with extra fuel",
+        "Nets match chamfered and round hoppers, with their own colors",
+        "Intakes slow down as the hopper fills",
+        "Fuel adds weight to robots",
+        "Shooters can fire faster or slower depending on how full the robot is"
       ]
     },
     {

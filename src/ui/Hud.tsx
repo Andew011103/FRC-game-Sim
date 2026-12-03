@@ -35,7 +35,11 @@ function controlsFor(robot: RobotDefinition, online: boolean) {
     if (online && control.controls.includes('humanDrop')) return false;
     if (!control.needs) return true;
     return robot.subsystems.some(
-      (subsystem) => subsystem.type === control.needs && (!control.setting || subsystem[control.setting] === true),
+      (subsystem) =>
+        subsystem.type === control.needs &&
+        (!control.setting || subsystem[control.setting] === true) &&
+        // A hopper net stretches by itself, so it needs no key.
+        !(control.controls.includes('deploy') && subsystem.extensionType === 'net'),
     );
   });
 }

@@ -33,7 +33,7 @@
     "maxSpeed": 4.05,
     "maxAccel": 10,
     "grip": 1.15,
-    "maxAngularSpeed": 9
+    "maxAngularSpeed": 5.85
   },
   "subsystems": [
     {
@@ -107,6 +107,10 @@
       "rate": 6.6,
       "spread": 1.2,
       "timingJitter": 88,
+      "burst": true,
+      "burstRate": 11,
+      "burstFrequency": 0.25,
+      "burstLength": 0.35,
       "aimDelay": 0.2,
       "moveAccuracy": 0,
       "turret": false,
@@ -114,6 +118,7 @@
       "turretRange": 360,
       "canPass": true,
       "aimsRobot": false,
+      "fixedHood": false,
       "autoRange": true,
       "slowInAuto": false,
       "autoRate": 3,
@@ -128,7 +133,7 @@
       "sizeZ": 0.15,
       "sizeY": 0.18,
       "color": "#8f9194",
-      "rate": 17.5,
+      "rate": 22,
       "reach": 0.03,
       "outtake": false,
       "outtakeDirection": "away",

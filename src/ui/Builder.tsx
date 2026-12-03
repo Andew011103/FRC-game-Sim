@@ -487,7 +487,7 @@ export function Builder({ onPreview, onTestDrive }: Props) {
             type="text"
             placeholder="Team no."
             maxLength={MAX_TEAM_LENGTH}
-            title="A team number, or a short label such as Kitbot or 2910 v2"
+            title="A team number, or a short label such as Kitbot. Add v1, v2 and so on after the number for a team's different robots"
             aria-label="Team number or label"
             value={draft.team ?? ''}
             onChange={(event) => {
@@ -510,7 +510,10 @@ export function Builder({ onPreview, onTestDrive }: Props) {
             </button>
           )}
         </div>
-        <p className="hint">The number is painted in white on the bumpers; both show on the scoreboard in a match.</p>
+        <p className="hint">
+          The number is painted in white on the bumpers; both show on the scoreboard in a match. For a team with more than one robot,
+          add a version after the number, such as 2910 v2: it shows in the robot selector, but not on the bumpers or the scoreboard.
+        </p>
         {import.meta.env.DEV && (
           <label className="field">
             <span>EPA, 0.0 to 100.0 (official robots only)</span>
@@ -636,7 +639,12 @@ export function Fields({
   return (
     <div className="fields">
       {fields
-        .filter((field) => (!field.showIf || values[field.showIf] === true) && (!field.hideIf || values[field.hideIf] !== true))
+        .filter(
+          (field) =>
+            (!field.showIf || values[field.showIf] === true) &&
+            (!field.hideIf || values[field.hideIf] !== true) &&
+            (!field.showWhen || values[field.showWhen.key] === field.showWhen.value),
+        )
         .map((field) => (
           <FieldEditor
             key={field.key}

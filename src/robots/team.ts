@@ -30,6 +30,20 @@ export function cleanTeam(value: unknown): string | undefined {
   return text || undefined;
 }
 
+/**
+ * A team label as it shows in a match, on the bumpers and the scoreboard:
+ * without a version marker at the end, so "2910 v2" and "2910v3" both show
+ * as 2910. The marker is a v and a digit, after a space or straight after a
+ * digit, and anything after it. A label that is nothing but a marker is kept.
+ */
+export function matchTeam(team: string): string;
+export function matchTeam(team: string | null | undefined): string | undefined;
+export function matchTeam(team: string | null | undefined): string | undefined {
+  if (!team) return undefined;
+  const match = /^(.*?)(?:\s+|(?<=\d))v\d.*$/i.exec(team);
+  return match && match[1].trim() ? match[1].trim() : team;
+}
+
 /** An icon from robot data: an embedded picture of a sensible size, or undefined. */
 export function iconOf(data: { icon?: unknown }): string | undefined {
   const { icon } = data;

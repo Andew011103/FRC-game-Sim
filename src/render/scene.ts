@@ -6,6 +6,7 @@ import type { PieceSet } from '../sim/pieces';
 import { PieceEffects } from './pieceEffects';
 import type { RobotDefinition } from '../robots/types';
 import { FUEL } from '../games/rebuilt-2026/field';
+import { matchTeam } from '../robots/team';
 
 const FUEL_RADIUS = FUEL.radius;
 const FUEL_COLOR = FUEL.color;
@@ -35,7 +36,7 @@ interface RobotView {
   robot: SimRobot;
   group: THREE.Group;
   steerGroups: THREE.Group[];
-  parts: { part: PartView; mesh: THREE.Mesh; color: string }[];
+  parts: { part: PartView; mesh: THREE.Mesh; color: string; shapeKey?: string }[];
   /** A ring of light on the floor around the robot while its power-up is on. */
   aura: THREE.Mesh | null;
 }
@@ -529,6 +530,15 @@ function poseRobotView(view: RobotView, alpha: number): void {
       material.color.set(part.color);
       if (part.glow) material.emissive.set(part.color);
     }
+    // A part whose shape changes with its size is built again when its size changes.
+    if (part.shapeAt) {
+      const key = part.size.map((n) => n.toFixed(3)).join(' ');
+      if (key !== entry.shapeKey) {
+        entry.shapeKey = key;
+        mesh.geometry.dispose();
+        mesh.geometry = outlineSolid(part.shapeAt(part.size), 1);
+      }
+    }
     mesh.visible = part.visible;
     mesh.position.set(part.position.x, part.position.y, part.position.z);
     mesh.rotation.set(part.roll ?? 0, part.yaw, part.pitch);
@@ -651,7 +661,7 @@ function buildRobotView(robot: SimRobot): RobotView {
       ring.position.y = -hy + bumpers.height / 2;
     }
     // The team number on the front and back of the ring.
-    const label = robot.def.team ? numberTexture(robot.def.team) : null;
+    const label = robot.def.team ? numberTexture(matchTeam(robot.def.team)) : null;
     if (label && bumpers.front > 0) {
       const material = new THREE.MeshBasicMaterial({ map: label.texture, transparent: true, depthWrite: false });
       const height = bumpers.height * 0.92;
@@ -687,7 +697,7 @@ function buildRobotView(robot: SimRobot): RobotView {
   bumper(chassis.length, bumpers.right, 0, chassis.width / 2 + bumpers.right / 2);
 
   // The team number in white on every side that has a bumper.
-  const label = !chassis.round && robot.def.team ? numberTexture(robot.def.team) : null;
+  const label = !chassis.round && robot.def.team ? numberTexture(matchTeam(robot.def.team)) : null;
   if (label) {
     const material = new THREE.MeshBasicMaterial({ map: label.texture, transparent: true, depthWrite: false });
     const height = bumpers.height * 0.92;
@@ -727,12 +737,32 @@ function buildRobotView(robot: SimRobot): RobotView {
     subsystem.parts.map((partView) => {
       const opacity = partView.opacity ?? 1;
       const round = partView.shape === 'cylinder';
+      if (partView.pattern === 'net') {
+        const mesh = new THREE.Mesh(
+          partView.shapeAt
+            ? outlineSolid(partView.shapeAt(partView.size), 1)
+            : round
+              ? new THREE.CylinderGeometry(0.5, 0.5, 1, 28)
+              : partView.outline
+                ? outlineSolid(partView.outline, 1)
+                : new THREE.BoxGeometry(1, 1, 1),
+          netMaterial(partView.netColors),
+        );
+        mesh.scale.set(...partView.size);
+        mesh.rotation.order = 'YZX';
+        // Drawn after the fuel level inside it, so the grid shows over the yellow.
+        mesh.renderOrder = 1;
+        group.add(mesh);
+        return { part: partView, mesh, color: partView.color };
+      }
       const mesh = new THREE.Mesh(
-        round
-          ? new THREE.CylinderGeometry(0.5, 0.5, 1, 28)
-          : partView.outline
-            ? outlineSolid(partView.outline, 1)
-            : new THREE.BoxGeometry(1, 1, 1),
+        partView.shapeAt
+          ? outlineSolid(partView.shapeAt(partView.size), 1)
+          : round
+            ? new THREE.CylinderGeometry(0.5, 0.5, 1, 28)
+            : partView.outline
+              ? outlineSolid(partView.outline, 1)
+              : new THREE.BoxGeometry(1, 1, 1),
         new THREE.MeshStandardMaterial({
           color: partView.color,
           flatShading: !round,
@@ -777,6 +807,55 @@ function buildRobotView(robot: SimRobot): RobotView {
 }
 
 /** White digits on a clear background, and how wide the picture is for its height. */
+/**
+ * Netting: a see-through tinted box with a diamond grid on every face, in the
+ * colors the robot's builder chose. The grid is stretched with the box, so a
+ * net drawn out further has longer diamonds, as a real one does.
+ */
+const netTextures = new Map<string, THREE.CanvasTexture>();
+function netMaterial(colors: PartView['netColors'] = { line: '#111111', tint: '#e5e7eb', opacity: 0.28 }): THREE.Material {
+  const key = `${colors.line} ${colors.tint} ${colors.opacity}`;
+  let netTexture = netTextures.get(key) ?? null;
+  if (!netTexture) {
+    const size = 128;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const context = canvas.getContext('2d');
+    if (context) {
+      context.globalAlpha = Math.min(1, Math.max(0, colors.opacity));
+      context.fillStyle = colors.tint;
+      context.fillRect(0, 0, size, size);
+      context.globalAlpha = 0.95;
+      context.strokeStyle = colors.line;
+      context.lineWidth = 5;
+      context.beginPath();
+      // Two diagonals each way make a diamond that tiles seamlessly.
+      for (const offset of [-size, 0, size]) {
+        context.moveTo(offset, 0);
+        context.lineTo(offset + size, size);
+        context.moveTo(offset + size, 0);
+        context.lineTo(offset, size);
+      }
+      context.stroke();
+    }
+    netTexture = new THREE.CanvasTexture(canvas);
+    netTexture.wrapS = THREE.RepeatWrapping;
+    netTexture.wrapT = THREE.RepeatWrapping;
+    netTexture.repeat.set(4, 4);
+    netTexture.anisotropy = 4;
+    netTextures.set(key, netTexture);
+  }
+  return new THREE.MeshStandardMaterial({
+    map: netTexture,
+    color: '#ffffff',
+    roughness: 0.9,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+}
+
 function numberTexture(text: string): { texture: THREE.CanvasTexture; aspect: number } | null {
   const canvas = document.createElement('canvas');
   const context = canvas.getContext('2d');

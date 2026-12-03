@@ -31,10 +31,10 @@
     "wheelBase": 0.57,
     "trackWidth": 0.5499999999999999,
     "wheelRadius": 0.05,
-    "maxSpeed": 6.3,
-    "maxAccel": 12,
+    "maxSpeed": 5.4,
+    "maxAccel": 11.5,
     "grip": 1.3,
-    "maxAngularSpeed": 12
+    "maxAngularSpeed": 7.8
   },
   "subsystems": [
     {

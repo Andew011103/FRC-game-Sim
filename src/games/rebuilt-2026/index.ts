@@ -5,6 +5,8 @@ import { createRebuiltRules, type HumanPlayer } from './rules';
 
 /** How good the human player at the outpost is: throws per second and the share that go in. */
 const HUMAN_PLAYERS: Record<string, HumanPlayer & { name: string }> = {
+  // Never throws: the fuel stays with them unless a driver has them drop the chute.
+  milstein: { name: 'Milstein Final 2', perSecond: 0, accuracy: 0 },
   brick: { name: 'Brick', perSecond: 1, accuracy: 0.1 },
   average: { name: 'Average', perSecond: 2, accuracy: 0.3 },
   default: { name: 'Default', perSecond: 2.5, accuracy: 0.5 },

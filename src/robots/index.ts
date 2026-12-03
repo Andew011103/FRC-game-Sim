@@ -29,7 +29,7 @@ const BASIC_ROBOT: RobotDefinition = {
     maxSpeed: 4.05,
     maxAccel: 9,
     grip: 1.1,
-    maxAngularSpeed: 8,
+    maxAngularSpeed: 5.2,
   },
   subsystems: [],
 };

@@ -19,6 +19,8 @@ const LAUNCH_STEPS = 360;
 export class PieceSet {
   readonly bodies: RigidBody[] = [];
   readonly radii: number[] = [];
+  /** Each piece's mass in kilograms, which a robot carries when it holds the piece. */
+  readonly masses: number[] = [];
   readonly colors: string[] = [];
   /** Index of the robot holding each piece, -1 when loose, -2 when in reserve. */
   readonly heldBy: number[] = [];
@@ -126,6 +128,7 @@ export class PieceSet {
     if (state !== LOOSE) body.setEnabled(false);
     this.bodies.push(body);
     this.radii.push(group.radius);
+    this.masses.push(group.mass);
     this.colors.push(group.color);
     this.heldBy.push(state);
     this.lastRobot.push(-1);

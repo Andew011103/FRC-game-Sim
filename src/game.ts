@@ -15,6 +15,7 @@ import { SceneView, type Quality } from './render/scene';
 import type { QualitySetting } from './settings';
 import { findRobot } from './robots';
 import { asOfficialSkin } from './robots/cosmetic';
+import { matchTeam } from './robots/team';
 import type { SimRobot } from './sim/robot';
 import { SIM_DT, SimWorld, initPhysics } from './sim/world';
 import { useGame, type AllianceView, type MatchResults, type MatchView } from './ui/store';
@@ -455,7 +456,8 @@ export class Game {
         progress: status.progress ?? null,
         teams: this.sim.robots
           .filter((robot) => robot.alliance === alliance)
-          .map((robot) => ({ name: robot.def.name, number: robot.def.team ?? null, icon: robot.def.icon ?? null })),
+          // The scoreboard leaves off a version marker such as "v2", as the bumpers do.
+          .map((robot) => ({ name: robot.def.name, number: matchTeam(robot.def.team) ?? null, icon: robot.def.icon ?? null })),
       };
     };
     return {

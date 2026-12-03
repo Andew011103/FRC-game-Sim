@@ -336,7 +336,8 @@ export function createRebuiltRules(setup: { humanPlayer: HumanPlayer | null; fou
     player.wait = Math.max(0, player.wait - SIM_DT);
     // The human player only throws while they have nothing else to do: not pouring the chute out or filling it.
     const idle = !player.refilling && player.pouring === 0;
-    if (!idle || player.wait > 0 || player.fuel.length === 0 || !playing || !hubActive(sim, alliance)) return;
+    // A human player who throws nothing a second never throws.
+    if (!idle || skill.perSecond <= 0 || player.wait > 0 || player.fuel.length === 0 || !playing || !hubActive(sim, alliance)) return;
 
     // A lob from behind the wall toward the top of the hub. A good throw is on
     // target; a bad one is off to one side and too long or too short.

@@ -18,7 +18,7 @@
     "cornerBR": 0,
     "height": 0.14,
     "groundClearance": 0.07,
-    "mass": 50,
+    "mass": 55,
     "bumperFront": 0.08,
     "bumperBack": 0.08,
     "bumperLeft": 0.08,
@@ -30,10 +30,10 @@
     "wheelBase": 0.54,
     "trackWidth": 0.52,
     "wheelRadius": 0.05,
-    "maxSpeed": 4.5,
-    "maxAccel": 12.5,
+    "maxSpeed": 4.6,
+    "maxAccel": 11,
     "grip": 1.2,
-    "maxAngularSpeed": 11
+    "maxAngularSpeed": 6.5
   },
   "subsystems": [
     {
@@ -45,8 +45,8 @@
       "sizeZ": 0.58,
       "sizeY": 0.19,
       "color": "#5c5c5c",
-      "rate": 26,
-      "reach": 0.06,
+      "rate": 30,
+      "reach": 0.03,
       "outtake": false,
       "outtakeDirection": "front",
       "outtakeSpeed": 5
@@ -66,12 +66,22 @@
       "speed": 10.5,
       "lanes": 1,
       "rate": 11,
-      "spread": 1,
+      "spread": 1.2,
       "timingJitter": 75,
-      "aimDelay": 0.4,
-      "moveAccuracy": 80,
+      "rateByFullness": true,
+      "fullRateMultiplier": 1.5,
+      "burst": true,
+      "burstRate": 14,
+      "burstFrequency": 0.2,
+      "burstLength": 0.3,
+      "aimDelay": 0.35,
+      "moveAccuracy": 78,
       "turret": true,
       "turretSpeed": 890,
+      "turretRange": 360,
+      "canPass": true,
+      "aimsRobot": false,
+      "fixedHood": false,
       "autoRange": true,
       "slowInAuto": false,
       "autoRate": 3,
@@ -94,7 +104,9 @@
       "cornerBL": 0,
       "cornerBR": 0,
       "capacity": 50,
+      "intakeSlowdown": 0.003,
       "expandable": false,
+      "extensionType": "slide",
       "expandDirection": "back",
       "expandDistance": 0.3,
       "expandTime": 0.4,
@@ -102,7 +114,10 @@
       "extHeight": 0,
       "extShift": 0,
       "extLift": 0,
-      "expandedCapacity": 40
+      "expandedCapacity": 40,
+      "netColor": "#111111",
+      "netTint": "#e5e7eb",
+      "netTintStrength": 28
     }
   ]
 }

@@ -421,65 +421,6 @@
   "champions": [
     {
       "type": "skin",
-      "id": "champion-cheesy-poofs-mwsroln0",
-      "name": "Cheesy Poofs Champion",
-      "robotId": "cheesy-poofs",
-      "color": "#000000",
-      "recolors": [
-        {
-          "color": "#000000"
-        },
-        {
-          "color": "#000000"
-        },
-        {
-          "color": "#000000"
-        }
-      ],
-      "extras": [
-        {
-          "type": "structure",
-          "x": -0.31,
-          "z": 0,
-          "bottom": 0.22,
-          "sizeX": 0.24,
-          "sizeZ": 0.72,
-          "sizeY": 0.31,
-          "color": "#dab42b",
-          "solid": false
-        },
-        {
-          "type": "led",
-          "x": 0.49,
-          "z": 0,
-          "bottom": 0.22,
-          "sizeX": 0.03,
-          "sizeZ": 0.7,
-          "sizeY": 0.03,
-          "color": "#2563eb",
-          "idleColor": "#2563eb",
-          "idlePattern": "pulse",
-          "idleAccent": "#ffffff",
-          "shootingColor": "#2462f5",
-          "shootingPattern": "flash",
-          "shootingAccent": "#ffffff",
-          "movingColor": "#e6bb1e",
-          "movingPattern": "flash",
-          "movingAccent": "#ffffff",
-          "passingColor": "#f5ce0a",
-          "passingPattern": "flash",
-          "passingAccent": "#ffffff",
-          "blockingColor": "#ef4444",
-          "blockingPattern": "flash",
-          "blockingAccent": "#ffffff",
-          "climbingColor": "#a855f7",
-          "climbingPattern": "pulse",
-          "climbingAccent": "#ffffff"
-        }
-      ]
-    },
-    {
-      "type": "skin",
       "id": "champion-madtown-robotics-mwssc8te",
       "name": "Madtown Robotics Champion",
       "robotId": "madtown-robotics",
@@ -694,6 +635,102 @@
         "glow": 0.8,
         "intensity": 0.4
       }
+    },
+    {
+      "type": "skin",
+      "id": "champion-cheesy-poofs-mwsroln0",
+      "name": "The Cheesy Poofs Champion",
+      "robotId": "the-cheesy-poofs",
+      "color": "#000000",
+      "recolors": [
+        {
+          "color": "#000000"
+        },
+        {
+          "color": "#000000"
+        },
+        {
+          "color": "#000000"
+        }
+      ],
+      "extras": [
+        {
+          "type": "structure",
+          "x": -0.21,
+          "z": 0,
+          "bottom": 0.22,
+          "sizeX": 0.23,
+          "sizeZ": 0.75,
+          "sizeY": 0.31,
+          "color": "#dab42b",
+          "yaw": 0,
+          "pitch": 0,
+          "roll": 0,
+          "solid": false
+        },
+        {
+          "type": "led",
+          "x": 0.62,
+          "z": 0,
+          "bottom": 0.42,
+          "sizeX": 0.03,
+          "sizeZ": 0.74,
+          "sizeY": 0.03,
+          "color": "#2563eb",
+          "yaw": 0,
+          "pitch": 0,
+          "roll": 0,
+          "idleColor": "#2563eb",
+          "idlePattern": "pulse",
+          "idleAccent": "#ffffff",
+          "shootingColor": "#2462f5",
+          "shootingPattern": "flash",
+          "shootingAccent": "#ffffff",
+          "movingColor": "#e6bb1e",
+          "movingPattern": "flash",
+          "movingAccent": "#ffffff",
+          "passingColor": "#f5ce0a",
+          "passingPattern": "flash",
+          "passingAccent": "#ffffff",
+          "blockingColor": "#ef4444",
+          "blockingPattern": "flash",
+          "blockingAccent": "#ffffff",
+          "climbingColor": "#a855f7",
+          "climbingPattern": "pulse",
+          "climbingAccent": "#ffffff"
+        },
+        {
+          "type": "led",
+          "x": 0.62,
+          "z": 0,
+          "bottom": 0.51,
+          "sizeX": 0.03,
+          "sizeZ": 0.74,
+          "sizeY": 0.03,
+          "color": "#2563eb",
+          "yaw": 0,
+          "pitch": 0,
+          "roll": 0,
+          "idleColor": "#2563eb",
+          "idlePattern": "pulse",
+          "idleAccent": "#ffffff",
+          "shootingColor": "#2462f5",
+          "shootingPattern": "flash",
+          "shootingAccent": "#ffffff",
+          "movingColor": "#e6bb1e",
+          "movingPattern": "flash",
+          "movingAccent": "#ffffff",
+          "passingColor": "#f5ce0a",
+          "passingPattern": "flash",
+          "passingAccent": "#ffffff",
+          "blockingColor": "#ef4444",
+          "blockingPattern": "flash",
+          "blockingAccent": "#ffffff",
+          "climbingColor": "#a855f7",
+          "climbingPattern": "pulse",
+          "climbingAccent": "#ffffff"
+        }
+      ]
     }
   ]
 }

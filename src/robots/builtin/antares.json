@@ -30,10 +30,10 @@
     "wheelBase": 0.6,
     "trackWidth": 0.52,
     "wheelRadius": 0.05,
-    "maxSpeed": 4.32,
-    "maxAccel": 9.5,
+    "maxSpeed": 4.4,
+    "maxAccel": 8.5,
     "grip": 1.15,
-    "maxAngularSpeed": 9.5
+    "maxAngularSpeed": 6.17
   },
   "subsystems": [
     {
@@ -85,7 +85,7 @@
       "bottom": 0.2,
       "sizeX": 0.26,
       "sizeZ": 0.26,
-      "sizeY": 0.35,
+      "sizeY": 0.31,
       "color": "#6d6d6f",
       "face": "front",
       "yaw": 0,
@@ -95,6 +95,10 @@
       "rate": 9,
       "spread": 1.4,
       "timingJitter": 66,
+      "burst": false,
+      "burstRate": 12,
+      "burstFrequency": 0.5,
+      "burstLength": 0.5,
       "aimDelay": 0.25,
       "moveAccuracy": 85,
       "turret": true,
@@ -102,6 +106,7 @@
       "turretRange": 360,
       "canPass": true,
       "aimsRobot": false,
+      "fixedHood": false,
       "autoRange": true,
       "slowInAuto": false,
       "autoRate": 18,
