@@ -1,3 +1,4 @@
+import { findGame } from '../games';
 import { findRobot } from '../robots';
 import type { RobotDefinition } from '../robots/types';
 import { keyLabel, padLabel, type Control } from '../settings';
@@ -20,6 +21,10 @@ const HINTS: { controls: Control[]; label: string; stick?: string; needs?: strin
   { controls: ['shoot'], label: 'Shoot', needs: 'shooter' },
   { controls: ['deploy'], label: 'Expand hopper', needs: 'hopper', setting: 'expandable' },
   { controls: ['block'], label: 'Blocker', needs: 'blocker' },
+  { controls: ['intake'], label: 'Pick up', needs: 'manipulator' },
+  { controls: ['shoot'], label: 'Place / shoot', needs: 'manipulator' },
+  { controls: ['level1', 'level2', 'level3', 'level4'], label: 'L1 to L4', needs: 'manipulator' },
+  { controls: ['alignLeft', 'alignRight'], label: 'Line up left / right', needs: 'manipulator' },
   { controls: ['climb'], label: 'Climb up / down', needs: 'climber' },
   { controls: ['humanDrop'], label: 'Human player drop' },
   { controls: ['fieldCentric'], label: 'Control mode' },
@@ -28,6 +33,12 @@ const HINTS: { controls: Control[]; label: string; stick?: string; needs?: strin
   { controls: ['speed1', 'speed2', 'speed3'], label: 'Speed presets' },
   { controls: ['pause'], label: 'Pause' },
 ];
+
+/** What a climb is called: a tower level, or in a game with cages, the cage the robot hangs from. */
+function climbLabel(level: number, cages: boolean): string {
+  if (!cages) return `Tower level ${level}`;
+  return level >= 3 ? 'Deep Cage' : 'Shallow Cage';
+}
 
 function controlsFor(robot: RobotDefinition, online: boolean) {
   return HINTS.filter((control) => {
@@ -58,6 +69,10 @@ export function Hud() {
   const heading = ((Math.round(-telemetry.headingDeg) % 360) + 360) % 360;
   const watching = useGame((state) => state.watching);
   const room = useGame((state) => state.room);
+  const game = findGame(useGame((state) => state.gameId));
+  const cageGame = (game.cages?.length ?? 0) > 0;
+  /** The controls a hint shows: the game's own ones where it has them in place of the usual Shoot and Climb. */
+  const shown = (id: Control): Control[] => (id === 'shoot' || id === 'climb' ? (game.controls?.[id] ?? [id]) : [id]);
   if (watching) return <WatchingHud />;
 
   return (
@@ -67,7 +82,7 @@ export function Hud() {
       <SpeedCap />
       <div className="hud-bottom-left">
         {telemetry.power && <PowerPanel power={telemetry.power} control={telemetry.gamepad ? padLabel(settings.pad.powerUp) : keyLabel(settings.keys.powerUp)} />}
-        {telemetry.climbLevel > 0 && <div className="panel hud-climb">Tower level {telemetry.climbLevel}</div>}
+        {telemetry.climbLevel > 0 && <div className="panel hud-climb">{climbLabel(telemetry.climbLevel, cageGame)}</div>}
         {telemetry.capacity > 0 && (
           <div className="panel hud-held">
             <span className="big">{telemetry.held}</span>
@@ -109,8 +124,16 @@ export function Hud() {
           <span key={control.label}>
             <kbd>
               {telemetry.gamepad
-                ? (control.stick ?? control.controls.map((id) => padLabel(settings.pad[id])).join(' '))
-                : control.controls.map((id) => keyLabel(settings.keys[id])).join(' ')}
+                ? (control.stick ??
+                  control.controls
+                    .map((id) =>
+                      shown(id)
+                        .filter((each, _index, all) => all.length === 1 || settings.pad[each] >= 0)
+                        .map((each) => padLabel(settings.pad[each]))
+                        .join(' / '),
+                    )
+                    .join(' '))
+                : control.controls.map((id) => shown(id).map((each) => keyLabel(settings.keys[each])).join(' / ')).join(' ')}
             </kbd>{' '}
             {control.label}
           </span>

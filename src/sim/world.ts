@@ -46,12 +46,20 @@ export class SimWorld {
   readonly match: Match | null;
   /** Pieces currently outside the field, and for how many seconds each has been. */
   private readonly strays = new Map<number, number>();
+  /** The builder's world: robots in it show what their mechanisms do. */
+  readonly showcase: boolean;
+  /** In the builder's world: the level elevators are shown raised to, 0 for lowered, and at a level that places toward either side, the side shown. */
+  previewLevel = 0;
+  previewSide: 'front' | 'back' = 'back';
+  /** In the builder's world: whether an end effector shows the coral and the algae it holds there, as algae can hide the coral. */
+  previewPieces = { coral: true, algae: true };
 
   constructor(
     readonly game: GameDefinition,
     /** `robots` is how many robots will be added, when that is more than the game's usual starting spots. */
-    options: { seed?: number; mode?: MatchMode; robots?: number; pauses?: boolean } = {},
+    options: { seed?: number; mode?: MatchMode; robots?: number; pauses?: boolean; showcase?: boolean } = {},
   ) {
+    this.showcase = options.showcase ?? false;
     this.world = new RAPIER.World(v3(0, -9.81, 0));
     this.world.timestep = SIM_DT;
     this.random = seededRandom(options.seed ?? 1);
@@ -93,7 +101,7 @@ export class SimWorld {
   /** Puts a robot on one of the game's starting spots, or at a place of the caller's choosing on that alliance. */
   addRobot(def: RobotDefinition, spawnIndex = 0, at?: { x: number; z: number; yaw: number }): SimRobot {
     const spawn = { ...this.game.spawns[spawnIndex % this.game.spawns.length], ...at };
-    const robot = new SimRobot(this.world, def, spawn, SIM_DT, this.robots.length);
+    const robot = new SimRobot(this.world, def, spawn, SIM_DT, this.robots.length, this.showcase);
     this.robots.push(robot);
 
     // Robots start holding the game's preload, or as much of it as fits.
@@ -148,6 +156,7 @@ export class SimWorld {
       prop.prevPos = v3(t.x, t.y, t.z);
       prop.prevRot = { x: r.x, y: r.y, z: r.z, w: r.w };
     }
+    this.freeTouched();
     this.world.step();
     this.pieces.capture();
     this.returnStrays();
@@ -157,6 +166,32 @@ export class SimWorld {
       if (this.match.holdReason !== 'start') this.rules.step(this);
       const ended = this.match.advance(SIM_DT);
       if (ended) this.rules.phaseEnded(this, ended);
+    }
+  }
+
+  /**
+   * A piece fixed where it was set out, such as algae wedged in a reef, moves
+   * freely once a robot itself bumps it. Other pieces hitting it, such as
+   * coral let go onto the branches it rests on, bounce off and leave it where it is.
+   */
+  private freeTouched(): void {
+    const { pieces } = this;
+    if (pieces.fixed.size === 0) return;
+    const robotBodies = new Set(this.robots.map((robot) => robot.body.handle));
+    for (const piece of [...pieces.fixed]) {
+      const body = pieces.bodies[piece];
+      let touched = false;
+      for (let c = 0; c < body.numColliders() && !touched; c++) {
+        const own = body.collider(c);
+        this.world.contactPairsWith(own, (other) => {
+          const parent = other.parent();
+          if (touched || !parent || !robotBodies.has(parent.handle)) return;
+          this.world.contactPair(own, other, (manifold) => {
+            if (manifold.numContacts() > 0) touched = true;
+          });
+        });
+      }
+      if (touched) pieces.free(piece);
     }
   }
 
@@ -227,6 +262,8 @@ export class SimWorld {
   }
 
   private addFixedBox(element: BoxElement, friction: number, combine = RAPIER.CoefficientCombineRule.Average): void {
+    // Only drawn.
+    if (element.ghost) return;
     const body = this.world.createRigidBody(
       RAPIER.RigidBodyDesc.fixed()
         .setTranslation(...element.position)
@@ -234,7 +271,11 @@ export class SimWorld {
     );
     const [sx, sy, sz] = element.size;
     this.world.createCollider(
-      RAPIER.ColliderDesc.cuboid(sx / 2, sy / 2, sz / 2)
+      (element.pipe
+        ? // A cylinder stands along y; turned a quarter turn about z, it lies along the element's x.
+          RAPIER.ColliderDesc.cylinder(sx / 2, sy / 2).setRotation(quatFromEuler(0, 0, -Math.PI / 2))
+        : RAPIER.ColliderDesc.cuboid(sx / 2, sy / 2, sz / 2)
+      )
         .setFriction(friction)
         .setFrictionCombineRule(combine)
         .setCollisionGroups(element.lowBar ? LOW_BAR_GROUPS : FIELD_GROUPS),

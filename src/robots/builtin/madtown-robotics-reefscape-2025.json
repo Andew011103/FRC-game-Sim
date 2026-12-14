@@ -1,0 +1,664 @@
+{
+  "id": "madtown-robotics-reefscape-2025",
+  "name": "Madtown Robotics",
+  "description": "Custom robot",
+  "official": true,
+  "color": "#12121e",
+  "team": "1323",
+  "icon": "data:image/png;base64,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",
+  "epa": 92.5,
+  "game": "reefscape-2025",
+  "dualIntake": false,
+  "traversal": "auto",
+  "chassis": {
+    "length": 0.8,
+    "width": 0.76,
+    "height": 0.13,
+    "cornerStyle": "chamfer",
+    "cornerFL": 0,
+    "cornerFR": 0,
+    "cornerBL": 0,
+    "cornerBR": 0,
+    "groundClearance": 0.03,
+    "mass": 65,
+    "bumperFront": 0.08,
+    "bumperBack": 0.08,
+    "bumperLeft": 0.08,
+    "bumperRight": 0.08,
+    "bumperHeight": 0.13
+  },
+  "drivetrain": {
+    "type": "swerve",
+    "wheelBase": 0.66,
+    "trackWidth": 0.62,
+    "wheelRadius": 0.05,
+    "maxSpeed": 4.8,
+    "maxAccel": 9.5,
+    "grip": 0.6,
+    "maxAngularSpeed": 4.5
+  },
+  "subsystems": [
+    {
+      "type": "manipulator",
+      "x": -0.18,
+      "bottom": 0.24,
+      "z": 0,
+      "yaw": 0,
+      "pitch": -30,
+      "roll": 0,
+      "sizeX": 0.08,
+      "sizeZ": 0.38,
+      "sizeY": 0.64,
+      "color": "#284fb8",
+      "elevatorColor": "#b3b7bc",
+      "levelL1": true,
+      "sideL1": "front",
+      "levelL2": true,
+      "sideL2": "either",
+      "levelL3": true,
+      "sideL3": "either",
+      "levelL4": true,
+      "sideL4": "either",
+      "liftTime": 0.48,
+      "flipTime": 0.5,
+      "effectorLevelsBack": [
+        {
+          "forward": 0,
+          "right": 0,
+          "height": 0,
+          "yaw": 0,
+          "pitch": 0,
+          "roll": 0
+        },
+        {
+          "forward": -0.14,
+          "right": 0,
+          "height": 0.04,
+          "yaw": 0,
+          "pitch": 30,
+          "roll": 0
+        },
+        {
+          "forward": -0.14,
+          "right": 0,
+          "height": 0.28,
+          "yaw": 0,
+          "pitch": 30,
+          "roll": 0
+        },
+        {
+          "forward": -0.16,
+          "right": 0,
+          "height": 0.6,
+          "yaw": 0,
+          "pitch": 30,
+          "roll": 0
+        },
+        {
+          "forward": -0.18,
+          "right": 0,
+          "height": 0.6,
+          "yaw": 0,
+          "pitch": 30,
+          "roll": 0
+        }
+      ],
+      "effectorLevelsFront": [
+        {
+          "forward": 0,
+          "right": 0,
+          "height": 0,
+          "yaw": 0,
+          "pitch": 0,
+          "roll": 0
+        },
+        {
+          "forward": 0.19,
+          "right": 0,
+          "height": 0,
+          "yaw": 0,
+          "pitch": -27,
+          "roll": 0
+        },
+        {
+          "forward": 0.2,
+          "right": 0,
+          "height": 0.2,
+          "yaw": 0,
+          "pitch": -10,
+          "roll": 0
+        },
+        {
+          "forward": 0.24,
+          "right": 0,
+          "height": 0.57,
+          "yaw": 0,
+          "pitch": 4,
+          "roll": 0
+        },
+        {
+          "forward": 0.07,
+          "right": 0,
+          "height": 0.66,
+          "yaw": 0,
+          "pitch": 17,
+          "roll": 0
+        }
+      ],
+      "telescoping": true,
+      "effectorSizesBack": [
+        {
+          "length": 0,
+          "width": 0,
+          "height": 0
+        },
+        {
+          "length": 0,
+          "width": -0.05,
+          "height": 0.08
+        },
+        {
+          "length": 0,
+          "width": -0.1,
+          "height": 0.54
+        },
+        {
+          "length": 0,
+          "width": -0.14,
+          "height": 1.16
+        },
+        {
+          "length": 0,
+          "width": -0.15,
+          "height": 1.18
+        }
+      ],
+      "effectorSizesFront": [
+        {
+          "length": 0,
+          "width": 0,
+          "height": 0
+        },
+        {
+          "length": 0,
+          "width": -0.08,
+          "height": 0.34
+        },
+        {
+          "length": 0,
+          "width": -0.12,
+          "height": 0.66
+        },
+        {
+          "length": 0,
+          "width": -0.16,
+          "height": 1.25
+        },
+        {
+          "length": 0,
+          "width": -0.17,
+          "height": 1.36
+        }
+      ],
+      "coralLevelsBack": [
+        {
+          "forward": 0,
+          "right": 0,
+          "height": 0
+        },
+        {
+          "forward": 0,
+          "right": 0,
+          "height": 0
+        },
+        {
+          "forward": 0,
+          "right": 0,
+          "height": 0
+        },
+        {
+          "forward": 0,
+          "right": 0,
+          "height": 0.08
+        }
+      ],
+      "coralLevelsFront": [
+        {
+          "forward": -0.2,
+          "right": 0,
+          "height": 0.07
+        },
+        {
+          "forward": 0,
+          "right": 0,
+          "height": 0
+        },
+        {
+          "forward": 0,
+          "right": 0,
+          "height": 0
+        },
+        {
+          "forward": 0,
+          "right": 0,
+          "height": 0.05
+        }
+      ],
+      "l1Turn": 0,
+      "l1Tilt": 0,
+      "algaeEffector": "shoot",
+      "algaeRelease": "both",
+      "algaeLevelsFront": [
+        {
+          "forward": -0.48,
+          "right": 0,
+          "height": 0.3
+        },
+        {
+          "forward": -0.4,
+          "right": 0,
+          "height": 0.32
+        },
+        {
+          "forward": 0.07,
+          "right": 0,
+          "height": -0.03
+        },
+        {
+          "forward": 0.1,
+          "right": 0,
+          "height": 0
+        },
+        {
+          "forward": -0.12,
+          "right": 0,
+          "height": 0.14
+        }
+      ],
+      "algaeLevelsBack": [
+        {
+          "forward": 0.56,
+          "right": 0,
+          "height": 0.3
+        },
+        {
+          "forward": 0.65,
+          "right": 0,
+          "height": 0.32
+        },
+        {
+          "forward": 0,
+          "right": 0,
+          "height": 0
+        },
+        {
+          "forward": 0,
+          "right": 0,
+          "height": 0
+        },
+        {
+          "forward": -0.08,
+          "right": 0,
+          "height": 0.14
+        }
+      ],
+      "algaePitch": 82,
+      "algaeSpeed": 2.5,
+      "algaeSpread": 0.4,
+      "algaeRange": 1,
+      "algaeMoveAccuracy": 0,
+      "elevators": [],
+      "coral": true,
+      "coralPath": [
+        {
+          "forward": 0.58,
+          "right": 0,
+          "height": 0.16,
+          "yaw": 0,
+          "pitch": 0
+        },
+        {
+          "forward": 0.55,
+          "right": 0,
+          "height": 0.24,
+          "yaw": 0,
+          "pitch": 0
+        },
+        {
+          "forward": 0.53,
+          "right": 0,
+          "height": 0.3,
+          "yaw": 0,
+          "pitch": 0
+        },
+        {
+          "forward": 0.47,
+          "right": 0,
+          "height": 0.37,
+          "yaw": 0,
+          "pitch": 0
+        },
+        {
+          "forward": 0.41,
+          "right": 0,
+          "height": 0.4,
+          "yaw": 0,
+          "pitch": 0
+        },
+        {
+          "forward": 0.3,
+          "right": 0,
+          "height": 0.38,
+          "yaw": 0,
+          "pitch": 0
+        },
+        {
+          "forward": 0.25,
+          "right": 0,
+          "height": 0.37,
+          "yaw": 0,
+          "pitch": 0
+        },
+        {
+          "forward": 0.25,
+          "right": 0,
+          "height": 0.48,
+          "yaw": 0,
+          "pitch": 0
+        }
+      ],
+      "indexSpeed": 2.2,
+      "processTime": 0.1,
+      "algae": true,
+      "maxPieces": 1,
+      "algaeGrab": "both"
+    },
+    {
+      "type": "intake",
+      "x": 0.54,
+      "bottom": 0.02,
+      "z": 0,
+      "sizeX": 0.12,
+      "sizeZ": 0.52,
+      "sizeY": 0.16,
+      "color": "#12121b",
+      "rate": 14.9,
+      "reach": 0.2,
+      "outtake": false,
+      "outtakeDirection": "away",
+      "outtakeSpeed": 3
+    },
+    {
+      "type": "climber",
+      "x": -0.27,
+      "bottom": 0.34,
+      "z": 0,
+      "sizeX": 0.09,
+      "sizeZ": 0.12,
+      "sizeY": 0.18,
+      "color": "#080812",
+      "maxLevel": 1,
+      "speed": 1.2,
+      "climbTime": 1.8,
+      "cages": "both",
+      "endYaw": 0,
+      "endPitch": 10,
+      "endRoll": 0
+    },
+    {
+      "type": "structure",
+      "nickname": "L1 Coral Holder L",
+      "x": 0.36,
+      "bottom": 0.13,
+      "z": -0.34,
+      "yaw": 0,
+      "pitch": -20,
+      "roll": 0,
+      "sizeX": 0.09,
+      "sizeZ": 0.03,
+      "sizeY": 0.44,
+      "color": "#12121e",
+      "solid": true
+    },
+    {
+      "type": "structure",
+      "nickname": "L1 Coral Holder R",
+      "x": 0.36,
+      "bottom": 0.13,
+      "z": 0.34,
+      "yaw": 0,
+      "pitch": -20,
+      "roll": 0,
+      "sizeX": 0.09,
+      "sizeZ": 0.03,
+      "sizeY": 0.44,
+      "color": "#12121e",
+      "solid": true
+    },
+    {
+      "type": "structure",
+      "nickname": "L1 Coral Indexer",
+      "x": 0.43,
+      "bottom": 0.51,
+      "z": 0,
+      "yaw": 0,
+      "pitch": -20,
+      "roll": 0,
+      "sizeX": 0.05,
+      "sizeZ": 0.65,
+      "sizeY": 0.05,
+      "color": "#1c2eba",
+      "solid": false
+    },
+    {
+      "type": "structure",
+      "nickname": "Elevator Axel 1",
+      "x": -0.24,
+      "bottom": 0.24,
+      "z": 0,
+      "yaw": 0,
+      "pitch": 0,
+      "roll": 0,
+      "sizeX": 0.13,
+      "sizeZ": 0.5,
+      "sizeY": 0.13,
+      "color": "#12121e",
+      "solid": false
+    },
+    {
+      "type": "structure",
+      "nickname": "Elevator Axel 2",
+      "x": -0.24,
+      "bottom": 0.24,
+      "z": 0,
+      "yaw": 0,
+      "pitch": 15,
+      "roll": 0,
+      "sizeX": 0.13,
+      "sizeZ": 0.5,
+      "sizeY": 0.13,
+      "color": "#12121e",
+      "solid": false
+    },
+    {
+      "type": "structure",
+      "nickname": "Elevator Axel 3",
+      "x": -0.24,
+      "bottom": 0.24,
+      "z": 0,
+      "yaw": 0,
+      "pitch": 30,
+      "roll": 0,
+      "sizeX": 0.13,
+      "sizeZ": 0.5,
+      "sizeY": 0.13,
+      "color": "#12121e",
+      "solid": false
+    },
+    {
+      "type": "structure",
+      "nickname": "Elevator Axel 4",
+      "x": -0.24,
+      "bottom": 0.24,
+      "z": 0,
+      "yaw": 0,
+      "pitch": 45,
+      "roll": 0,
+      "sizeX": 0.13,
+      "sizeZ": 0.5,
+      "sizeY": 0.13,
+      "color": "#12121e",
+      "solid": false
+    },
+    {
+      "type": "structure",
+      "nickname": "Primary Axel",
+      "x": -0.24,
+      "bottom": 0.29,
+      "z": 0,
+      "yaw": 0,
+      "pitch": 25,
+      "roll": 0,
+      "sizeX": 0.04,
+      "sizeZ": 0.75,
+      "sizeY": 0.04,
+      "color": "#12121e",
+      "solid": false
+    },
+    {
+      "type": "structure",
+      "nickname": "Side brace FL",
+      "x": 0.18,
+      "bottom": 0.09,
+      "z": -0.37,
+      "yaw": 0,
+      "pitch": 20,
+      "roll": 0,
+      "sizeX": 0.42,
+      "sizeZ": 0.02,
+      "sizeY": 0.16,
+      "color": "#0c0c18",
+      "solid": false
+    },
+    {
+      "type": "structure",
+      "nickname": "Side brace FR",
+      "x": 0.18,
+      "bottom": 0.09,
+      "z": 0.37,
+      "yaw": 0,
+      "pitch": 20,
+      "roll": 0,
+      "sizeX": 0.42,
+      "sizeZ": 0.02,
+      "sizeY": 0.16,
+      "color": "#0c0c18",
+      "solid": false
+    },
+    {
+      "type": "structure",
+      "nickname": "Side brace BL",
+      "x": -0.22,
+      "bottom": 0.05,
+      "z": -0.37,
+      "yaw": 0,
+      "pitch": -38,
+      "roll": 0,
+      "sizeX": 0.26,
+      "sizeZ": 0.02,
+      "sizeY": 0.24,
+      "color": "#0c0c18",
+      "solid": false
+    },
+    {
+      "type": "structure",
+      "nickname": "Side brace BR",
+      "x": -0.22,
+      "bottom": 0.05,
+      "z": 0.37,
+      "yaw": 0,
+      "pitch": -38,
+      "roll": 0,
+      "sizeX": 0.26,
+      "sizeZ": 0.02,
+      "sizeY": 0.24,
+      "color": "#0c0c18",
+      "solid": false
+    },
+    {
+      "type": "structure",
+      "nickname": "Elevator brace L",
+      "x": -0.24,
+      "bottom": 0.05,
+      "z": -0.33,
+      "yaw": 0,
+      "pitch": -38,
+      "roll": 0,
+      "sizeX": 0.26,
+      "sizeZ": 0.06,
+      "sizeY": 0.2,
+      "color": "#284fb8",
+      "solid": false
+    },
+    {
+      "type": "structure",
+      "nickname": "Elevator brace R",
+      "x": -0.24,
+      "bottom": 0.05,
+      "z": 0.33,
+      "yaw": 0,
+      "pitch": -38,
+      "roll": 0,
+      "sizeX": 0.26,
+      "sizeZ": 0.06,
+      "sizeY": 0.2,
+      "color": "#284fb8",
+      "solid": false
+    },
+    {
+      "type": "structure",
+      "nickname": "Elevator Support",
+      "x": -0.31,
+      "bottom": 0.15,
+      "z": 0,
+      "yaw": 0,
+      "pitch": 37,
+      "roll": 0,
+      "sizeX": 0.06,
+      "sizeZ": 0.15,
+      "sizeY": 0.2,
+      "color": "#0c0c18",
+      "solid": false
+    },
+    {
+      "type": "structure",
+      "nickname": "Indexer L",
+      "x": 0,
+      "bottom": 0.15,
+      "z": -0.1,
+      "yaw": 15,
+      "pitch": -20,
+      "roll": 0,
+      "sizeX": 0.4,
+      "sizeZ": 0.12,
+      "sizeY": 0.08,
+      "color": "#0c0c18",
+      "solid": false
+    },
+    {
+      "type": "structure",
+      "nickname": "Indexer R",
+      "x": 0,
+      "bottom": 0.15,
+      "z": 0.1,
+      "yaw": -15,
+      "pitch": -20,
+      "roll": 0,
+      "sizeX": 0.4,
+      "sizeZ": 0.12,
+      "sizeY": 0.08,
+      "color": "#0c0c18",
+      "solid": false
+    }
+  ]
+}

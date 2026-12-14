@@ -107,7 +107,7 @@ describe("the human player's chute", () => {
 
   it('multiplayer has no drop: the press is not sent, and a multiplayer field ignores it', () => {
     expect(decodeInput(encodeInput(input({ humanDrop: true, powerUp: true }))).input).toMatchObject({ humanDrop: false, powerUp: true });
-    expect(encodeInput(input({ humanDrop: true })).byteLength).toBe(5);
+    expect(encodeInput(input({ humanDrop: true })).byteLength).toBe(6);
     const sim = buildNetWorld({
       gameId: 'rebuilt-2026',
       options: {},

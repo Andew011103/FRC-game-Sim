@@ -1,3 +1,4 @@
+import type { GameDefinition } from '../games/types';
 import type { Control, Settings } from '../settings';
 import type { DriverInput, InputAction } from './types';
 
@@ -51,8 +52,9 @@ export class InputManager {
   /**
    * Call once per frame. Also fires gamepad button actions. `climbing` says
    * whether the robot is on its tower, which decides what the climb control does.
+   * `controls` are the game's own controls for shooting and climbing, if it has any.
    */
-  read(climbing = false): DriverInput {
+  read(climbing = false, controls: GameDefinition['controls'] = {}): DriverInput {
     const { keys: bound, pad: buttons, toggleShoot, toggleIntake } = this.settings();
     const pressed = this.readGamepad();
     const pad = navigator.getGamepads?.().find((p) => p !== null && p.connected) ?? null;
@@ -60,16 +62,17 @@ export class InputManager {
       this.keys.has(bound[control]) ||
       this.tapped.has(bound[control]) ||
       (buttons[control] >= 0 && (pressed[buttons[control]] ?? false));
+    /** Whether any of these controls is held. */
+    const anyHeld = (list: Control[]): boolean => list.some(held);
     /** A held control, or one that each press switches on or off. */
-    const switched = (control: Control, toggle: boolean): boolean => {
-      const down = held(control);
+    const switched = (control: Control, toggle: boolean, down = held(control)): boolean => {
       if (down && !this.wasDown[control]) this.latched[control] = !this.latched[control];
       this.wasDown[control] = down;
       if (!toggle) this.latched[control] = false;
       return toggle ? (this.latched[control] ?? false) : down;
     };
     // One control climbs both ways: the first hold goes up, and each new hold while on the tower swaps direction.
-    const climb = held('climb');
+    const climb = anyHeld(controls.climb ?? ['climb']);
     if (climb && !this.wasDown.climb) this.climbDown = climbing ? !this.climbDown : false;
     this.wasDown.climb = climb;
     const axis = (positive: Control, negative: Control) => (held(positive) ? 1 : 0) - (held(negative) ? 1 : 0);
@@ -84,13 +87,19 @@ export class InputManager {
       turn: sticks ? stickTurn : axis('turnRight', 'turnLeft'),
       intake: switched('intake', toggleIntake),
       outtake: held('outtake'),
-      shoot: switched('shoot', toggleShoot),
+      shoot: switched('shoot', toggleShoot, anyHeld(controls.shoot ?? ['shoot'])),
       deploy: held('deploy'),
       block: held('block'),
       climbUp: climb && !this.climbDown,
       climbDown: climb && this.climbDown,
       powerUp: held('powerUp'),
       humanDrop: held('humanDrop'),
+      alignLeft: held('alignLeft'),
+      alignRight: held('alignRight'),
+      level1: held('level1'),
+      level2: held('level2'),
+      level3: held('level3'),
+      level4: held('level4'),
     };
     this.tapped.clear();
     return result;

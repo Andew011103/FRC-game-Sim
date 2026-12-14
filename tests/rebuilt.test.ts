@@ -7,6 +7,7 @@ const noHumanPlayer = configuredGame('rebuilt-2026', { outpost: false });
 import { hubX } from '../src/games/rebuilt-2026/field';
 import type { GameDefinition, Spawn } from '../src/games/types';
 import { SimWorld, initPhysics } from '../src/sim/world';
+import { rotate, v3, wrapAngle } from '../src/sim/math';
 import { input, run, testRobot } from './helpers';
 
 function withSpawn(spawn: Partial<Spawn>): GameDefinition {
@@ -200,6 +201,30 @@ describe('REBUILT', () => {
     expect(robot.climbing).toBe(false);
     run(sim, input({ driveY: 1 }), 1);
     expect(robot.position().x).toBeGreaterThan(tower.x + 1.5);
+    sim.dispose();
+  });
+
+  it('a climber ends turned as set: here a quarter turn left, its left side rolled up', () => {
+    const tower = rebuilt2026.towers!.find((t) => t.alliance === 'blue')!;
+    const def = testRobot('swerve-defender');
+    const turned = { ...def, subsystems: def.subsystems.map((sub) => (sub.type === 'climber' ? { ...sub, endYaw: 90, endRoll: 15, climbTime: 1 } : sub)) };
+    const sim = new SimWorld(withSpawn({ x: tower.x + 0.5, z: tower.z }));
+    const robot = sim.addRobot(turned);
+    run(sim, input(), 0.5);
+    const heading = robot.heading();
+    const start = robot.position();
+    // Partway, it has turned only partway.
+    run(sim, input({ climbUp: true }), 0.5);
+    const partway = wrapAngle(robot.heading() - heading);
+    expect(partway).toBeGreaterThan(0.3);
+    expect(partway).toBeLessThan(1.3);
+    run(sim, input({ climbUp: true }), 1);
+    expect(wrapAngle(robot.heading() - heading)).toBeCloseTo(Math.PI / 2, 1);
+    const right = rotate(robot.rotation(), v3(0, 0, 1));
+    expect((Math.asin(-right.y) * 180) / Math.PI).toBeCloseTo(15, 0);
+    // Still high enough, turned so, for its top level, and straight up from where it stood.
+    expect(robot.climbLevel()).toBe(3);
+    expect(Math.hypot(robot.position().x - start.x, robot.position().z - start.z)).toBeLessThan(0.02);
     sim.dispose();
   });
 

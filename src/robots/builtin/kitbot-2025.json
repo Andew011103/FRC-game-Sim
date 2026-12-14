@@ -1,0 +1,86 @@
+{
+  "id": "kitbot-2025",
+  "name": "Kitbot (2025)",
+  "description": "Custom robot",
+  "official": true,
+  "game": "reefscape-2025",
+  "color": "#8f9194",
+  "team": "KITBOT",
+  "epa": 10,
+  "traversal": "auto",
+  "chassis": {
+    "length": 0.7,
+    "width": 0.7,
+    "cornerStyle": "chamfer",
+    "cornerFL": 0,
+    "cornerFR": 0,
+    "cornerBL": 0,
+    "cornerBR": 0,
+    "height": 0.14,
+    "groundClearance": 0.07,
+    "mass": 52,
+    "bumperFront": 0.08,
+    "bumperBack": 0.08,
+    "bumperLeft": 0.08,
+    "bumperRight": 0.08,
+    "bumperHeight": 0.13
+  },
+  "drivetrain": {
+    "type": "tank",
+    "wheelBase": 0.56,
+    "trackWidth": 0.56,
+    "wheelRadius": 0.05,
+    "maxSpeed": 3.9,
+    "maxAccel": 7.5,
+    "grip": 1.1,
+    "lateralGrip": 0.35,
+    "turnScale": 0.39
+  },
+  "subsystems": [
+    {
+      "type": "manipulator",
+      "x": 0.12,
+      "z": 0,
+      "bottom": 0.22,
+      "sizeX": 0.22,
+      "sizeZ": 0.42,
+      "sizeY": 0.12,
+      "color": "#64748b",
+      "levelL1": true,
+      "levelL2": false,
+      "levelL3": false,
+      "levelL4": false,
+      "sideL1": "front",
+      "sideL2": "front",
+      "sideL3": "front",
+      "sideL4": "front",
+      "liftTime": 0.4,
+      "processTime": 0.1,
+      "coral": true,
+      "coralPath": [
+        {
+          "forward": 0.3,
+          "right": 0,
+          "height": 0.5
+        }
+      ],
+      "indexSpeed": 1.5,
+      "algae": false
+    },
+    {
+      "type": "intake",
+      "x": 0.38,
+      "z": 0,
+      "bottom": 0.42,
+      "sizeX": 0.14,
+      "sizeZ": 0.5,
+      "sizeY": 0.4,
+      "color": "#22c55e",
+      "rate": 8,
+      "reach": 0.04,
+      "outtake": false,
+      "outtakeDirection": "away",
+      "outtakeSpeed": 3
+    }
+  ]
+}

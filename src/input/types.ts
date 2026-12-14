@@ -24,6 +24,14 @@ export interface DriverInput {
   powerUp: boolean;
   /** Pressed to have the alliance's human player drop the fuel in their chute onto the field. */
   humanDrop: boolean;
+  /** Held to drive the robot to line up on the nearest reef face's left or right branch. */
+  alignLeft: boolean;
+  alignRight: boolean;
+  /** Pressed to lift an elevator to L1 to L4 (the same one again lowers it). */
+  level1: boolean;
+  level2: boolean;
+  level3: boolean;
+  level4: boolean;
 }
 
 export const NEUTRAL_INPUT: DriverInput = {
@@ -39,6 +47,12 @@ export const NEUTRAL_INPUT: DriverInput = {
   climbDown: false,
   powerUp: false,
   humanDrop: false,
+  alignLeft: false,
+  alignRight: false,
+  level1: false,
+  level2: false,
+  level3: false,
+  level4: false,
 };
 
 export type InputAction = 'toggleFieldCentric' | 'cycleCamera' | 'reset' | 'pause' | 'speed1' | 'speed2' | 'speed3';

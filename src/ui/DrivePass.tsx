@@ -20,7 +20,8 @@ import { RivetCount } from './Shop';
 import { Rivet } from './Rivet';
 import type { RobotWindow } from '../game';
 import { skinWindowId, useSkinWindows } from './skinWindows';
-import { OFFICIAL_ROBOTS, findRobot } from '../robots';
+import { OFFICIAL_ROBOTS, findRobot, robotsForGame } from '../robots';
+import { LEADERBOARD_GAMES, gameTitle } from '../account/leaderboard';
 import { LED_PATTERNS } from '../sim/subsystems/led';
 import { THEMES } from '../settings';
 import { useRankingPoints, useUnlocked } from './passHooks';
@@ -471,11 +472,16 @@ function PassEditor({ onDone }: { onDone: () => void }) {
         </ul>
         <div className="button-row">
           <select value={championRobot} onChange={(event) => setChampionRobot(event.target.value)} aria-label="Robot to make a champion skin for">
-            {OFFICIAL_ROBOTS.map((robot) => (
-              <option key={robot.id} value={robot.id}>
-                {robot.name}
-                {pass.champions.some((skin) => skin.robotId === robot.id) ? ' (has one)' : ''}
-              </option>
+            {/* Each game with leaderboards has its own robots' boards. */}
+            {LEADERBOARD_GAMES.map((game) => (
+              <optgroup key={game} label={gameTitle(game)}>
+                {robotsForGame(OFFICIAL_ROBOTS, game).map((robot) => (
+                  <option key={robot.id} value={robot.id}>
+                    {robot.name}
+                    {pass.champions.some((skin) => skin.robotId === robot.id) ? ' (has one)' : ''}
+                  </option>
+                ))}
+              </optgroup>
             ))}
           </select>
           <button className="secondary" onClick={() => openSkinInBuilder(championRobot, undefined, true)}>

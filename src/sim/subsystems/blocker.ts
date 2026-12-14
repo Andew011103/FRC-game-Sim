@@ -4,6 +4,7 @@ import type { SubsystemDef } from '../../robots/types';
 import { v3, type Vec3 } from '../math';
 import {
   Toggle,
+  inSection,
   numberOr,
   resolveSettings,
   shapeCenter,
@@ -11,6 +12,7 @@ import {
   shapePart,
   sideOr,
   sideShape,
+  type FieldSpec,
   type PartView,
   type Shape,
   type Side,
@@ -91,6 +93,12 @@ class Blocker implements Subsystem {
     return !this.settings.deployable || this.toggle.on;
   }
 
+  /** How high it reaches: out, where it was designed; one that comes down as it comes out starts that much higher. */
+  fullHeight(): number {
+    const s = this.settings;
+    return s.bottom + s.sizeY + (s.deployable ? Math.max(0, -s.travelY) : 0);
+  }
+
   step({ input, dt }: SubsystemContext): void {
     if (!this.settings.deployable) return;
     this.toggle.update(input.block);
@@ -165,6 +173,7 @@ export const blockerSpec: SubsystemSpec = {
     'A solid box that blocks game pieces in flight. Thin and tall makes a wall; thin and flat makes a roof to hold over another robot. Shape it as it should be when out. It can appear at once, rise, flip out from hanging down against the robot, or slide into place, and can travel in any direction as it comes out.',
   fields: [
     ...shapeFields('#e2e8f0'),
+    ...inSection('Deploying', [
     { key: 'deployable', label: 'Raises and lowers', kind: 'boolean', default: true },
     {
       key: 'motion',
@@ -192,10 +201,22 @@ export const blockerSpec: SubsystemSpec = {
       ],
       ...whenDeployable,
     },
-    { key: 'travelX', label: 'Travels forward while coming out', kind: 'number', default: 0, min: -1.5, max: 1.5, step: 0.01, unit: 'm', ...whenDeployable },
-    { key: 'travelY', label: 'Travels up while coming out', kind: 'number', default: 0, min: -1.5, max: 1.5, step: 0.01, unit: 'm', ...whenDeployable },
-    { key: 'travelZ', label: 'Travels right while coming out', kind: 'number', default: 0, min: -1.5, max: 1.5, step: 0.01, unit: 'm', ...whenDeployable },
+    ...(['forward', 'up', 'right'] as const).map(
+      (part, i): FieldSpec => ({
+        key: `travel${'XYZ'[i]}`,
+        label: `Travels ${part} while coming out`,
+        kind: 'number',
+        default: 0,
+        min: -1.5,
+        max: 1.5,
+        step: 0.01,
+        unit: 'm',
+        row: { name: 'Travels while coming out', part },
+        ...whenDeployable,
+      }),
+    ),
     { key: 'deployTime', label: 'Time to come out', kind: 'number', default: 0.3, min: 0.05, max: 2, step: 0.05, unit: 's', ...whenDeployable },
+    ]),
   ],
   upgrade: (def, chassis) => {
     // Older files gave a side, a width and a height above the frame.

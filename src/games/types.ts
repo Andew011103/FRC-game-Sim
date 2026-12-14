@@ -1,6 +1,7 @@
 import type { Phase } from '../sim/match';
 import type { FieldSpec } from '../sim/subsystems/types';
 import type { SimWorld } from '../sim/world';
+import type { Control } from '../settings';
 
 // A game (one season's challenge) is described as data that the simulation
 // and the renderer both read, plus an optional rules object that scores it.
@@ -17,6 +18,12 @@ export interface BoxElement {
   tag?: string;
   /** A bar to drive under. Robots labelled as fitting under such bars pass through it. */
   lowBar?: boolean;
+  /** Only drawn: nothing touches it, such as a cage's chain. */
+  ghost?: boolean;
+  /** A round pipe along the element's own x axis instead of a box: as long as size[0], as thick as size[1]. */
+  pipe?: boolean;
+  /** Netting: drawn see-through with a diamond grid, tinted the element's color. */
+  net?: boolean;
 }
 
 /** A loose object that robots can push around but not pick up. */
@@ -26,12 +33,27 @@ export interface PropElement extends BoxElement {
 
 /** A set of identical game pieces that robots can collect and score. */
 export interface PieceGroup {
-  shape: 'ball';
+  /** A ball, or a tube: a length of rigid pipe, open at both ends, lying along its own x axis. */
+  shape: 'ball' | 'tube';
+  /** A ball's radius, or a tube's outside radius. */
   radius: number;
+  /** A tube's length. */
+  length?: number;
   mass: number;
   color: string;
-  /** Starting spots on the floor as [x, z]. */
+  /** How bouncy the pieces are, 0 to 1. Rigid pieces bounce little; inflated ones more. */
+  bounce?: number;
+  /** Starting spots on the floor as [x, z]. A tube lies along x. */
   positions: [number, number][];
+  /**
+   * Starting spots off the floor or turned, such as standing upright or
+   * resting on a structure: the centre, and Euler angles. These pieces stay
+   * still where they are put until something touches them. Held ones are
+   * fixed in place, as algae wedged in a reef is, until a robot reaches them.
+   */
+  placed?: { at: [number, number, number]; rotation?: [number, number, number]; held?: boolean }[];
+  /** Pieces off the field at the start, such as those a human player hands in during the match. */
+  stock?: number;
 }
 
 export type Alliance = 'blue' | 'red';
@@ -60,6 +82,29 @@ export interface Tower {
   rungs: [number, number, number];
 }
 
+/** A cage hanging from the barge, for robots to climb: deep ones hang almost to the carpet, shallow ones higher. */
+export interface CageSpot {
+  alliance: Alliance;
+  x: number;
+  z: number;
+  kind: 'deep' | 'shallow';
+  /** How high its bottom hangs above the carpet. */
+  bottom: number;
+}
+
+/**
+ * One face of a reef, for robots lining up on a branch: the middle of the
+ * face's outer edge on the floor, the direction it faces, and how far either
+ * side of the middle its two branches stand.
+ */
+export interface ReefFace {
+  alliance: Alliance;
+  x: number;
+  z: number;
+  out: { x: number; z: number };
+  branchOffset: number;
+}
+
 /** A rectangle on the floor, in field coordinates. */
 export interface Area {
   minX: number;
@@ -67,6 +112,25 @@ export interface Area {
   minZ: number;
   maxZ: number;
 }
+
+/**
+ * A mark on the start-position map, in field coordinates as [x, z]: a shape,
+ * a line or a circle, drawn in one of the map's styles and, for an
+ * alliance's things, in its color. Marks of the player's own alliance are drawn a little stronger.
+ */
+export type MapMark = { style: MapStyle; alliance?: Alliance } & (
+  | { kind: 'polygon'; points: [number, number][] }
+  | { kind: 'line'; from: [number, number]; to: [number, number] }
+  | { kind: 'circle'; at: [number, number]; radius: number }
+);
+
+/**
+ * How a map mark is drawn: zone, an alliance's tinted floor; element, a
+ * structure in its alliance's color; outline, a dashed outline; line, a line
+ * on the carpet; station, a thick line along a wall; dot, a small filled
+ * circle; frame, a plain structure belonging to neither alliance.
+ */
+export type MapStyle = 'zone' | 'element' | 'outline' | 'line' | 'station' | 'dot' | 'frame';
 
 export interface Spawn {
   x: number;
@@ -112,10 +176,25 @@ export interface GameRules {
   bonuses(sim: SimWorld, alliance: Alliance): Bonus[];
 }
 
+/** A game piece as the Change game screen draws it: its name, and a simple shape in its color. */
+export interface PieceCard {
+  name: string;
+  shape: 'ball' | 'tube';
+  color: string;
+}
+
 export interface GameDefinition {
   id: string;
   name: string;
   description?: string;
+  /** The game's short name, shown before "Drive Practice" on the main menu, such as REBUILT. */
+  title?: string;
+  /** The season the game is from, or how it is used, for the Change game screen. */
+  season?: string;
+  /** Controls this game uses in place of the usual Shoot and Climb ones, such as its own keys to score and to climb. Any of them works. */
+  controls?: Partial<Record<'shoot' | 'climb', Control[]>>;
+  /** The game's pieces, drawn on its card on the Change game screen. */
+  pieceCards?: PieceCard[];
   field: {
     length: number;
     width: number;
@@ -147,10 +226,16 @@ export interface GameDefinition {
   startAreas?: (alliance: Alliance, underBars: boolean) => Area[];
   /** If given, a starting robot's outline must also reach into this area. */
   startZone?: (alliance: Alliance) => Area;
+  /** A plain picture of the field from above for the start-position map, drawn in place of the outlines of its structures. */
+  startMap?: MapMark[];
   /** Choices offered on the menu before a match, such as how much fuel there is. */
   options?: FieldSpec[];
   /** This game set up with the given choices (keyed like `options`). */
   configure?: (values: Record<string, unknown>) => GameDefinition;
+  /** Cages robots can climb, for games that have them. */
+  cages?: CageSpot[];
+  /** Reef faces robots can line up on to place coral, for games that have them. */
+  reefFaces?: ReefFace[];
   /** Game pieces each robot starts the match holding. */
   preload?: number;
   createRules?: () => GameRules;

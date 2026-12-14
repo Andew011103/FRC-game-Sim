@@ -77,7 +77,8 @@ export function sanitizeRobot(raw: unknown): RobotDefinition | null {
     )
     .map((subsystem) => {
       const spec = SUBSYSTEM_SPECS[subsystem.type as string];
-      return { type: spec.type, ...resolveSettings<Record<string, unknown>>(spec, subsystem as SubsystemDef, size) };
+      const nickname = cleanNickname(subsystem.nickname);
+      return { type: spec.type, ...(nickname ? { nickname } : {}), ...resolveSettings<Record<string, unknown>>(spec, subsystem as SubsystemDef, size) };
     });
 
   const name = typeof data.name === 'string' ? data.name.trim().slice(0, 40) : '';
@@ -92,6 +93,8 @@ export function sanitizeRobot(raw: unknown): RobotDefinition | null {
     icon: iconOf(data),
     // Kept so the official builder can set it; it is only ever shown for official robots.
     epa: cleanEpa(data.epa),
+    // The game it was built for, if not REBUILT.
+    ...(typeof data.game === 'string' && /^[a-z0-9-]{1,40}$/.test(data.game) ? { game: data.game } : {}),
     // Tags the official builder can set, as they are hard to tell from the parts.
     ...(typeof data.dualIntake === 'boolean' ? { dualIntake: data.dualIntake } : {}),
     ...(typeof data.doubleTurret === 'boolean' ? { doubleTurret: data.doubleTurret } : {}),
@@ -102,6 +105,14 @@ export function sanitizeRobot(raw: unknown): RobotDefinition | null {
     drivetrain,
     subsystems,
   };
+}
+
+/** The longest name a part can be given, to tell it apart in the builder. */
+export const MAX_NICKNAME = 30;
+
+/** A part's name, from the builder: on one line, and short. Empty when it has none. A space at its end is kept, as one is typed between words. */
+export function cleanNickname(value: unknown): string {
+  return typeof value === 'string' ? value.replace(/\s+/g, ' ').trimStart().slice(0, MAX_NICKNAME) : '';
 }
 
 /** How many parts a skin may add. */
@@ -122,9 +133,10 @@ function readSkinOf(value: unknown): RobotDefinition['skinOf'] {
 }
 
 /** A fresh custom robot, optionally starting as a copy of another one. */
-export function newRobot(base?: RobotDefinition): RobotDefinition {
+/** A new robot: a copy of one given, or a plain one for the game given (REBUILT when none). */
+export function newRobot(base?: RobotDefinition, game?: string): RobotDefinition {
   const robot = sanitizeRobot({
-    ...(base ?? { chassis: {}, drivetrain: { type: 'swerve' }, subsystems: [] }),
+    ...(base ?? { chassis: {}, drivetrain: { type: 'swerve' }, subsystems: [], ...(game && game !== 'rebuilt-2026' && game !== 'sandbox' ? { game } : {}) }),
     id: undefined,
     name: base ? `${base.name} copy` : 'My robot',
   });

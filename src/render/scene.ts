@@ -24,11 +24,15 @@ interface EffectWindow {
   time: number;
 }
 import type { SimRobot } from '../sim/robot';
-import type { PartView } from '../sim/subsystems/types';
+import { TURN_ORDER, type PartView } from '../sim/subsystems/types';
+import { BLINK_PERIOD, BLINK_SECONDS, oppositeColor } from './blink';
 import type { SimWorld } from '../sim/world';
 
 /** How far the angled camera sits from the robot, in meters, along the way it looks. */
 const ANGLED_DISTANCE = 4.8;
+/** A robot that can ever reach this high off the carpet is tall: the cameras following it are raised this much. */
+const TALL_ROBOT = 1.75;
+const TALL_CAMERA_LIFT = 0.5;
 
 export type CameraMode = 'driver' | 'follow' | 'angled' | 'top' | 'orbit' | 'inspect';
 
@@ -36,7 +40,8 @@ interface RobotView {
   robot: SimRobot;
   group: THREE.Group;
   steerGroups: THREE.Group[];
-  parts: { part: PartView; mesh: THREE.Mesh; color: string; shapeKey?: string }[];
+  /** Each drawn part, with its place in the robot's list of subsystems, and whether it was blinking last frame. */
+  parts: { part: PartView; mesh: THREE.Mesh; color: string; shapeKey?: string; subsystem: number; blinking?: boolean }[];
   /** A ring of light on the floor around the robot while its power-up is on. */
   aura: THREE.Mesh | null;
 }
@@ -51,6 +56,22 @@ const QUALITY_SETTINGS: Record<Quality, { shadowMapSize: number; pieceShadows: b
 
 const ALLIANCE_COLORS = { blue: 0x2f6fed, red: 0xe5484d };
 const FOV = 55;
+/** Room the builder's camera leaves above and below a tall robot, in metres. */
+const INSPECT_MARGIN = 0.3;
+
+/** How high the visible parts of a robot reach off the floor, in metres. */
+function visibleTop(group: THREE.Object3D, box: THREE.Box3): number {
+  let top = 0;
+  group.updateWorldMatrix(true, true);
+  group.traverseVisible((object) => {
+    const mesh = object as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+    box.copy(mesh.geometry.boundingBox!).applyMatrix4(mesh.matrixWorld);
+    top = Math.max(top, box.max.y);
+  });
+  return top;
+}
 
 const BACKGROUND = new THREE.Color(0x0b0d12);
 /** Color of a light bar that is switched off. */
@@ -77,6 +98,8 @@ export class SceneView {
   private playerIndex = 0;
   private propViews: THREE.Mesh[] = [];
   private pieceMesh: THREE.InstancedMesh | null = null;
+  /** Tube-shaped pieces, such as coral, drawn as open pipes turned the way they lie. */
+  private tubeMesh: THREE.InstancedMesh | null = null;
   private pieceEffects: PieceEffects | null = null;
   private readonly bufferSize = new THREE.Vector2();
   /** Whether game piece effects are drawn at all, a player's own choice. */
@@ -90,6 +113,10 @@ export class SceneView {
   private driverStation = 1;
   private lastTime = 0;
   private followReady = false;
+  /** In the builder: how high the robot shown reaches, eased as an elevator rises or lowers, and whether that has been measured yet. */
+  private inspectTop = 0;
+  private inspectReady = false;
+  private readonly partBox = new THREE.Box3();
   private readonly followPos = new THREE.Vector3();
   private readonly followLook = new THREE.Vector3();
 
@@ -177,6 +204,8 @@ export class SceneView {
     });
 
     this.pieceMesh = buildPieceMesh(sim.pieces);
+    this.tubeMesh = buildTubeMesh(sim.pieces);
+    if (this.tubeMesh) this.content.add(this.tubeMesh);
     if (this.pieceMesh) {
       this.pieceMesh.castShadow = QUALITY_SETTINGS[this.quality ?? 'high'].pieceShadows;
       this.content.add(this.pieceMesh);
@@ -210,6 +239,7 @@ export class SceneView {
     this.robotViews.forEach((view) => poseRobotView(view, alpha));
 
     if (this.pieceMesh) updatePieceMesh(this.pieceMesh, sim.pieces, alpha);
+    if (this.tubeMesh) updateTubeMesh(this.tubeMesh, sim.pieces, alpha);
     if (this.pieceEffects) {
       this.pieceEffects.setScale(this.renderer.getDrawingBufferSize(this.bufferSize).y, this.camera.fov);
       this.pieceEffects.update(sim.pieces, sim.robots, this.pieceMesh, alpha, frameDt, this.showPieceEffects);
@@ -379,6 +409,7 @@ export class SceneView {
     const inspecting = mode === 'inspect';
     this.fieldGroup.visible = !inspecting;
     if (this.pieceMesh) this.pieceMesh.visible = !inspecting;
+    if (this.tubeMesh) this.tubeMesh.visible = !inspecting;
     if (this.pieceEffects) this.pieceEffects.points.visible = !inspecting;
     if (!inspecting) {
       if (this.inspecting) {
@@ -450,12 +481,23 @@ export class SceneView {
     const side = this.robotViews[this.playerIndex]?.robot.alliance === 'red' ? 1 : -1;
     if (mode !== 'follow' && mode !== 'angled') this.followReady = false;
     camera.up.set(0, 1, 0);
+    // Following a tall robot, such as one with an elevator, the camera is raised a little, along with where it looks, so it sees over the robot.
+    const lift = (this.robotViews[this.playerIndex]?.robot.fullHeight ?? 0) >= TALL_ROBOT ? TALL_CAMERA_LIFT : 0;
+
+    if (mode !== 'inspect') this.inspectReady = false;
 
     if (mode === 'inspect' && target) {
-      // Circles the robot up close.
+      // Circles the robot up close. A tall robot, such as one with its elevator raised, is looked at
+      // higher up and from further back, so all of it stays in view; the camera eases there as it rises.
+      const top = visibleTop(target, this.partBox);
+      this.inspectTop = this.inspectReady ? this.inspectTop + (top - this.inspectTop) * (1 - Math.exp(-6 * frameDt)) : top;
+      this.inspectReady = true;
+      const tan = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
+      const reach = Math.max(1, (this.inspectTop / 2 + INSPECT_MARGIN) / tan / Math.hypot(1.75, 1.0));
       const angle = time * 0.35;
-      const offset = new THREE.Vector3(Math.cos(angle) * 1.75, 1.0, Math.sin(angle) * 1.75);
-      const focus = target.position.clone().setY(0.35);
+      const offset = new THREE.Vector3(Math.cos(angle) * 1.75, 1.0, Math.sin(angle) * 1.75).multiplyScalar(reach);
+      // Looking down at it, a little above its middle, so its top has as much room as its base.
+      const focus = target.position.clone().setY(Math.max(0.35, this.inspectTop * 0.55));
       camera.position.copy(focus).add(offset);
       camera.lookAt(focus);
     } else if (mode === 'orbit' || !target) {
@@ -473,7 +515,7 @@ export class SceneView {
       // Above the robot on the driver's side, looking down at the angle the
       // player set. It slides along with the robot but never turns, so the field
       // always stretches away from the driver as it does from the driver station.
-      const look = target.position.clone().setY(0.3);
+      const look = target.position.clone().setY(0.3 + lift);
       const pitch = THREE.MathUtils.degToRad(this.angledPitch);
       const back = Math.cos(pitch) * ANGLED_DISTANCE;
       const wantPos = look.clone().add(new THREE.Vector3(side * back, Math.sin(pitch) * ANGLED_DISTANCE, 0));
@@ -491,8 +533,8 @@ export class SceneView {
       camera.lookAt(0, 0, 0);
     } else {
       const forward = new THREE.Vector3(1, 0, 0).applyQuaternion(target.quaternion).setY(0).normalize();
-      const wantPos = target.position.clone().addScaledVector(forward, -2.6).setY(1.6);
-      const wantLook = target.position.clone().addScaledVector(forward, 1.2).setY(0.2);
+      const wantPos = target.position.clone().addScaledVector(forward, -2.6).setY(1.6 + lift);
+      const wantLook = target.position.clone().addScaledVector(forward, 1.2).setY(0.2 + lift);
       const blend = this.followReady ? 1 - Math.exp(-7 * frameDt) : 1;
       this.followPos.lerp(wantPos, blend);
       this.followLook.lerp(wantLook, blend);
@@ -522,13 +564,26 @@ function poseRobotView(view: RobotView, alpha: number): void {
       view.aura.scale.set(grow, grow, 1);
     }
   }
+  // In the builder, a subsystem can be made to blink so it can be told apart.
+  const blink = robot.blink;
+  const blinkTime = blink ? (performance.now() - blink.started) / 1000 : Infinity;
+  const blinkOn = blinkTime < BLINK_SECONDS && Math.floor(blinkTime / BLINK_PERIOD) % 2 === 0;
   for (const entry of view.parts) {
     const { part, mesh } = entry;
-    if (part.color !== entry.color) {
+    const material = mesh.material as THREE.MeshStandardMaterial;
+    const blinking = blink !== null && blinkTime < BLINK_SECONDS && entry.subsystem === blink.subsystem && !part.notMechanism;
+    if (blinking) {
+      // Flashing between its own color and the one opposite it, glowing so it shows even in shadow.
+      const flash = oppositeColor(part.netColors?.tint ?? part.color);
+      material.color.set(blinkOn ? flash : part.pattern === 'net' ? '#ffffff' : part.color);
+      material.emissive.copy(flash).multiplyScalar(blinkOn ? 0.6 : 0);
+      entry.blinking = true;
+    } else if (entry.blinking || part.color !== entry.color) {
+      entry.blinking = false;
       entry.color = part.color;
-      const material = mesh.material as THREE.MeshStandardMaterial;
-      material.color.set(part.color);
-      if (part.glow) material.emissive.set(part.color);
+      if (part.pattern !== 'net') material.color.set(part.color);
+      else material.color.set('#ffffff');
+      material.emissive.set(part.glow ? part.color : '#000000');
     }
     // A part whose shape changes with its size is built again when its size changes.
     if (part.shapeAt) {
@@ -541,7 +596,7 @@ function poseRobotView(view: RobotView, alpha: number): void {
     }
     mesh.visible = part.visible;
     mesh.position.set(part.position.x, part.position.y, part.position.z);
-    mesh.rotation.set(part.roll ?? 0, part.yaw, part.pitch);
+    mesh.rotation.set(part.roll ?? 0, part.yaw, part.pitch, TURN_ORDER);
     // Every part is a unit shape stretched to its current size, so parts can grow and shrink.
     mesh.scale.set(part.size[0], part.size[1], part.size[2]);
   }
@@ -573,21 +628,62 @@ function blendPose(
 
 function boxMesh(element: BoxElement): THREE.Mesh {
   const opacity = element.opacity ?? 1;
+  // Netting: the same see-through grid as a robot's net, but repeating at a fixed size so the diamonds stay small.
+  const material: THREE.Material = element.net
+    ? netMaterial({ line: '#111111', tint: element.color, opacity: 0.2 }, 1)
+    : new THREE.MeshStandardMaterial({
+        color: element.color,
+        transparent: opacity < 1,
+        opacity,
+        flatShading: true,
+        roughness: 0.8,
+      });
   const mesh = new THREE.Mesh(
-    new THREE.BoxGeometry(...element.size),
-    new THREE.MeshStandardMaterial({
-      color: element.color,
-      transparent: opacity < 1,
-      opacity,
-      flatShading: true,
-      roughness: 0.8,
-    }),
+    element.pipe ? pipeGeometry(element.size[0], element.size[1] / 2) : element.net ? tiledBox(element.size, NET_CELL) : new THREE.BoxGeometry(...element.size),
+    material,
   );
+  if (element.net) mesh.renderOrder = 1;
   mesh.position.set(...element.position);
   if (element.rotation) mesh.rotation.set(...element.rotation);
-  mesh.castShadow = opacity >= 1;
+  mesh.castShadow = opacity >= 1 && !element.net;
   mesh.receiveShadow = true;
   return mesh;
+}
+
+/** How big one diamond of a field net's grid is, in metres. */
+const NET_CELL = 0.1;
+
+/**
+ * A box whose faces are mapped so a repeating texture tiles at a fixed size
+ * (one tile for every `cell` metres), however big the box is.
+ */
+function tiledBox([sx, sy, sz]: [number, number, number], cell: number): THREE.BufferGeometry {
+  const geometry = new THREE.BoxGeometry(sx, sy, sz);
+  const uv = geometry.getAttribute('uv') as THREE.BufferAttribute;
+  // A box's faces, four corners each, in order: +x, -x, +y, -y, +z, -z; each spans two of the box's sizes.
+  const spans: [number, number][] = [
+    [sz, sy],
+    [sz, sy],
+    [sx, sz],
+    [sx, sz],
+    [sx, sy],
+    [sx, sy],
+  ];
+  for (let face = 0; face < 6; face++) {
+    for (let corner = 0; corner < 4; corner++) {
+      const i = face * 4 + corner;
+      uv.setXY(i, (uv.getX(i) * spans[face][0]) / cell, (uv.getY(i) * spans[face][1]) / cell);
+    }
+  }
+  uv.needsUpdate = true;
+  return geometry;
+}
+
+/** A round pipe lying along x. */
+function pipeGeometry(length: number, radius: number): THREE.BufferGeometry {
+  const geometry = new THREE.CylinderGeometry(radius, radius, length, 10);
+  geometry.rotateZ(-Math.PI / 2);
+  return geometry;
 }
 
 function buildFloor(length: number, width: number, zone: number): THREE.Group {
@@ -733,10 +829,21 @@ function buildRobotView(robot: SimRobot): RobotView {
     return steer;
   });
 
-  const parts = robot.subsystems.flatMap((subsystem) =>
+  const parts = robot.subsystems.flatMap((subsystem, index) =>
     subsystem.parts.map((partView) => {
       const opacity = partView.opacity ?? 1;
       const round = partView.shape === 'cylinder';
+      if (partView.shape === 'sphere') {
+        const ball = new THREE.Mesh(
+          new THREE.IcosahedronGeometry(0.5, 2),
+          new THREE.MeshStandardMaterial({ color: partView.color, flatShading: true, roughness: 0.8 }),
+        );
+        ball.scale.set(...partView.size);
+        ball.rotation.order = 'YZX';
+        ball.castShadow = true;
+        group.add(ball);
+        return { part: partView, mesh: ball, color: partView.color, subsystem: index };
+      }
       if (partView.pattern === 'net') {
         const mesh = new THREE.Mesh(
           partView.shapeAt
@@ -753,7 +860,7 @@ function buildRobotView(robot: SimRobot): RobotView {
         // Drawn after the fuel level inside it, so the grid shows over the yellow.
         mesh.renderOrder = 1;
         group.add(mesh);
-        return { part: partView, mesh, color: partView.color };
+        return { part: partView, mesh, color: partView.color, subsystem: index };
       }
       const mesh = new THREE.Mesh(
         partView.shapeAt
@@ -778,7 +885,7 @@ function buildRobotView(robot: SimRobot): RobotView {
       mesh.rotation.order = 'YZX';
       mesh.castShadow = opacity >= 1;
       group.add(mesh);
-      return { part: partView, mesh, color: partView.color };
+      return { part: partView, mesh, color: partView.color, subsystem: index };
     }),
   );
 
@@ -813,8 +920,8 @@ function buildRobotView(robot: SimRobot): RobotView {
  * net drawn out further has longer diamonds, as a real one does.
  */
 const netTextures = new Map<string, THREE.CanvasTexture>();
-function netMaterial(colors: PartView['netColors'] = { line: '#111111', tint: '#e5e7eb', opacity: 0.28 }): THREE.Material {
-  const key = `${colors.line} ${colors.tint} ${colors.opacity}`;
+function netMaterial(colors: PartView['netColors'] = { line: '#111111', tint: '#e5e7eb', opacity: 0.28 }, repeat = 4): THREE.Material {
+  const key = `${colors.line} ${colors.tint} ${colors.opacity} ${repeat}`;
   let netTexture = netTextures.get(key) ?? null;
   if (!netTexture) {
     const size = 128;
@@ -842,7 +949,7 @@ function netMaterial(colors: PartView['netColors'] = { line: '#111111', tint: '#
     netTexture = new THREE.CanvasTexture(canvas);
     netTexture.wrapS = THREE.RepeatWrapping;
     netTexture.wrapT = THREE.RepeatWrapping;
-    netTexture.repeat.set(4, 4);
+    netTexture.repeat.set(repeat, repeat);
     netTexture.anisotropy = 4;
     netTextures.set(key, netTexture);
   }
@@ -909,8 +1016,8 @@ const pieceMatrix = new THREE.Matrix4();
 function updatePieceMesh(mesh: THREE.InstancedMesh, pieces: PieceSet, alpha: number): void {
   const { prev, cur } = pieces;
   for (let i = 0; i < pieces.count; i++) {
-    // Held pieces are inside a robot, so they are shrunk to nothing.
-    const radius = pieces.heldBy[i] === -1 ? pieces.radii[i] : 0;
+    // Held pieces are inside a robot, so they are shrunk to nothing. Tubes are drawn by their own mesh.
+    const radius = pieces.heldBy[i] === -1 && pieces.shapes?.[i] !== 'tube' ? pieces.radii[i] : 0;
     const k = i * 3;
     pieceMatrix
       .makeScale(radius, radius, radius)
@@ -919,6 +1026,52 @@ function updatePieceMesh(mesh: THREE.InstancedMesh, pieces: PieceSet, alpha: num
         prev[k + 1] + (cur[k + 1] - prev[k + 1]) * alpha,
         prev[k + 2] + (cur[k + 2] - prev[k + 2]) * alpha,
       );
+    mesh.setMatrixAt(i, pieceMatrix);
+  }
+  mesh.instanceMatrix.needsUpdate = true;
+}
+
+/** Every tube-shaped piece, as an open pipe: white outside, a little darker inside. Null when the game has none. */
+function buildTubeMesh(pieces: PieceSet): THREE.InstancedMesh | null {
+  if (!pieces.shapes?.includes('tube')) return null;
+  // A pipe of radius 1 and length 1 along x.
+  const geometry = new THREE.CylinderGeometry(1, 1, 1, 12, 1, true);
+  geometry.rotateZ(-Math.PI / 2);
+  const mesh = new THREE.InstancedMesh(
+    geometry,
+    new THREE.MeshStandardMaterial({ roughness: 0.5, side: THREE.DoubleSide }),
+    pieces.count,
+  );
+  const color = new THREE.Color();
+  for (let i = 0; i < pieces.count; i++) mesh.setColorAt(i, color.set(pieces.colors[i]));
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.frustumCulled = false;
+  return mesh;
+}
+
+const tubeTurn = new THREE.Quaternion();
+const tubeTurnTo = new THREE.Quaternion();
+const tubeAt = new THREE.Vector3();
+const tubeSize = new THREE.Vector3();
+
+function updateTubeMesh(mesh: THREE.InstancedMesh, pieces: PieceSet, alpha: number): void {
+  const { prev, cur, prevRot, curRot } = pieces;
+  for (let i = 0; i < pieces.count; i++) {
+    const shown = pieces.shapes[i] === 'tube' && pieces.heldBy[i] === -1;
+    const k = i * 3;
+    const q = i * 4;
+    tubeAt.set(
+      prev[k] + (cur[k] - prev[k]) * alpha,
+      prev[k + 1] + (cur[k + 1] - prev[k + 1]) * alpha,
+      prev[k + 2] + (cur[k + 2] - prev[k + 2]) * alpha,
+    );
+    tubeTurn.set(prevRot[q], prevRot[q + 1], prevRot[q + 2], prevRot[q + 3]);
+    tubeTurnTo.set(curRot[q], curRot[q + 1], curRot[q + 2], curRot[q + 3]);
+    tubeTurn.slerp(tubeTurnTo, alpha);
+    const radius = pieces.radii[i];
+    tubeSize.set(shown ? pieces.lengths[i] : 0, shown ? radius : 0, shown ? radius : 0);
+    pieceMatrix.compose(tubeAt, tubeTurn, tubeSize);
     mesh.setMatrixAt(i, pieceMatrix);
   }
   mesh.instanceMatrix.needsUpdate = true;

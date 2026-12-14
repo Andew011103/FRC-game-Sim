@@ -1,5 +1,8 @@
-import { writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+
+/** The game a robot was built for. */
+const gameOf = (robot) => (typeof robot?.game === 'string' ? robot.game : 'rebuilt-2026');
 
 /**
  * Development only: lets the robot builder's "Save as official" button write
@@ -26,6 +29,12 @@ export function officialRobots() {
             // The id becomes the file name, so it may only be lower-case letters, digits and dashes.
             if (typeof robot.id !== 'string' || !/^[a-z0-9][a-z0-9-]{0,60}$/.test(robot.id)) throw new Error('bad id');
             const file = resolve(server.config.root, 'src/robots/builtin', `${robot.id}.json`);
+            // An official robot for another game is never written over, even with the same name.
+            if (existsSync(file) && gameOf(JSON.parse(readFileSync(file, 'utf8'))) !== gameOf(robot)) {
+              response.statusCode = 409;
+              response.end('another game');
+              return;
+            }
             writeFileSync(file, `${JSON.stringify({ ...robot, official: true }, null, 2)}\n`);
             response.statusCode = 200;
             response.end('saved');

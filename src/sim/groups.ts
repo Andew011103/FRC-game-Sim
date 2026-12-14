@@ -3,15 +3,19 @@
 // the other touches.
 
 const FIELD_BIT = 0x4000;
+/** The solid core inside each hollow coral: it touches other coral cores only. */
+const CORE_BIT = 0x1000;
 const LOOSE_BIT = 0x8000;
 /** Bars that some robots are allowed to pass under whatever their shape. */
 const LOW_BAR_BIT = 0x2000;
 const pack = (membership: number, filter: number): number => ((membership & 0xffff) << 16) | (filter & 0xffff);
 
 /** The floor, walls and field elements. */
-export const FIELD_GROUPS = pack(0xffff & ~LOOSE_BIT & ~LOW_BAR_BIT, 0xffff);
+export const FIELD_GROUPS = pack(0xffff & ~LOOSE_BIT & ~LOW_BAR_BIT & ~CORE_BIT, 0xffff);
 /** Robots, game pieces and props: they touch the field and each other. */
-export const MOVING_GROUPS = pack(0xffff & ~FIELD_BIT & ~LOW_BAR_BIT, 0xffff);
+export const MOVING_GROUPS = pack(0xffff & ~FIELD_BIT & ~LOW_BAR_BIT & ~CORE_BIT, 0xffff);
+/** A hollow piece's solid core: it touches other cores and nothing else, so hollow pieces cannot pass into each other. */
+export const CORE_GROUPS = pack(CORE_BIT, CORE_BIT);
 /** Touches robots, game pieces and props but never the field. */
 export const LOOSE_ONLY_GROUPS = pack(LOOSE_BIT, LOOSE_BIT);
 /** Touches the field but nothing that moves, so game pieces pass through it. */

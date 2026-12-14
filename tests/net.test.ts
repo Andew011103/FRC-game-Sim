@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { NEUTRAL_INPUT } from '../src/input/types';
-import { PROTOCOL, buildNetWorld, decodeInput, encodeInput, loopback, type MatchSetup } from '../src/net/protocol';
+import { PROTOCOL, buildNetWorld, decodeInput, encodeInput, loopback, robotForGame, type MatchSetup } from '../src/net/protocol';
 import { ClientSession, HostSession } from '../src/net/session';
 import { SnapshotReader, SnapshotWriter } from '../src/net/snapshot';
 import { findRobot } from '../src/robots';
@@ -363,6 +363,61 @@ describe('joining after a match', () => {
     host.close();
     sim.dispose();
     next.dispose();
+  });
+});
+
+describe('a REEFSCAPE room', () => {
+  beforeAll(() => initPhysics());
+
+  it("plays the host's game: robots for another game are swapped, and its buttons and coral reach every player", () => {
+    // Lining up on a branch and the elevator's levels go out with the rest of a driver's input.
+    const { input: got } = decodeInput(encodeInput(input({ alignLeft: true, level4: true, intake: true })));
+    expect(got).toMatchObject({ alignLeft: true, alignRight: false, level1: false, level4: true, intake: true });
+
+    const host = new HostSession('Host', findRobot('elevator-2025'));
+    host.setSettings({ gameId: 'reefscape-2025' }, true);
+    const [hostEnd, clientEnd] = loopback();
+    host.accept(hostEnd);
+    let time = 0;
+    const guest = new ClientSession(clientEnd, 'Guest', simbotics(), () => time);
+    const robotOf = (id: number) => host.players.find((player) => player.id === id)!.robot;
+    expect(guest.room!.settings.gameId).toBe('reefscape-2025');
+    // The guest came with a REBUILT robot and is given a REEFSCAPE one; a REBUILT one cannot be picked here.
+    expect(robotForGame(robotOf(guest.id!), 'reefscape-2025')).toBe(true);
+    guest.request({ type: 'robot', id: guest.id!, robot: 'simbotics' });
+    expect(robotOf(guest.id!).id).not.toBe('simbotics');
+    guest.request({ type: 'robot', id: guest.id!, robot: 'arm-2025' });
+    expect(robotOf(guest.id!).id).toBe('arm-2025');
+
+    // Another game swaps every robot for one of its own, with a note for everyone.
+    host.setSettings({ gameId: 'rebuilt-2026' });
+    expect(guest.room!.settings.gameId).toBe('rebuilt-2026');
+    expect(guest.chat.at(-1)!.text).toMatch(/changed the game/);
+    expect(host.players.every((player) => robotForGame(player.robot, 'rebuilt-2026'))).toBe(true);
+    host.setSettings({ gameId: 'reefscape-2025' });
+    expect(host.players.every((player) => robotForGame(player.robot, 'reefscape-2025'))).toBe(true);
+
+    // A coral tumbling across the field is drawn turned the same on the guest's copy as on the host's.
+    const sim = host.start('reefscape-2025', {}, 'practice', 3);
+    const coral = sim.pieces.shapes.findIndex((shape, i) => shape === 'tube' && sim.pieces.heldBy[i] === -1);
+    expect(coral).toBeGreaterThanOrEqual(0);
+    sim.pieces.release(coral, { x: 0, y: 1.5, z: 0 }, { x: 1.5, y: 1, z: 0.5 }, { x: 0.3, y: 0.5, z: 0.1, w: 0.81 });
+    const spun: number[] = [];
+    for (let tick = 0; tick < 90; tick++) {
+      host.step(NEUTRAL_INPUT);
+      time += 1 / 60;
+      if (tick === 20) spun.push(...guest.sim!.pieces.curRot.subarray(coral * 4, coral * 4 + 4));
+    }
+    const turn = (pieces: typeof sim.pieces) => [...pieces.curRot.subarray(coral * 4, coral * 4 + 4)];
+    const there = turn(sim.pieces);
+    const here = turn(guest.sim!.pieces);
+    // The same turn, either way round (a quaternion and its negative turn alike).
+    expect(Math.abs(there.reduce((sum, value, n) => sum + value * here[n], 0))).toBeGreaterThan(0.999);
+    // It was turning while it flew, not only once it landed.
+    expect(spun.some((value, n) => Math.abs(value - here[n]) > 0.01)).toBe(true);
+    host.close();
+    sim.dispose();
+    guest.sim?.dispose();
   });
 });
 

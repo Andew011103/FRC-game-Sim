@@ -7,7 +7,7 @@ import {
   shapePart,
   type PartView,
   type Shape,
-  turnFields,
+  SHAPE_SECTION,
   turnQuat,
   type Subsystem,
   type SubsystemEnv,
@@ -56,9 +56,8 @@ export const structureSpec: SubsystemSpec = {
   description:
     'A plain box that does nothing by itself. Use it to shape the robot, or turn off Solid for a see-through part that is only for looks (it does not count toward the subsystem limit).',
   fields: [
-    ...shapeFields('#64748b'),
-    ...turnFields(),
-    { key: 'solid', label: 'Solid (things bounce off it)', kind: 'boolean', default: true },
+    ...shapeFields('#64748b', true),
+    { key: 'solid', label: 'Solid (things bounce off it)', kind: 'boolean', default: true, section: SHAPE_SECTION },
   ],
   upgrade: (def, chassis) => ({ bottom: frameTop(chassis), ...def }),
   create: (def: SubsystemDef, env) =>

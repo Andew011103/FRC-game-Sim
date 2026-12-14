@@ -5,6 +5,7 @@ import { climberSpec } from './climber';
 import { hopperSpec } from './hopper';
 import { intakeSpec } from './intake';
 import { ledSpec } from './led';
+import { manipulatorSpec } from './manipulator';
 import { shooterSpec } from './shooter';
 import { structureSpec } from './structure';
 import { turnQuat } from './types';
@@ -19,6 +20,7 @@ export const SUBSYSTEM_SPECS: Record<string, SubsystemSpec> = {
   [climberSpec.type]: climberSpec,
   [structureSpec.type]: structureSpec,
   [ledSpec.type]: ledSpec,
+  [manipulatorSpec.type]: manipulatorSpec,
 };
 
 /**

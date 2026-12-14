@@ -1,4 +1,4 @@
-import { configuredGame } from '../games';
+import { configuredGame, matchLength } from '../games';
 import { Fields } from './Builder';
 import { multiplayer } from '../net/room';
 import { useGame } from './store';
@@ -45,7 +45,7 @@ export function Rules() {
           <p className="hint">
             {mode === 'practice'
               ? 'No clock. Points still count so you can practise scoring.'
-              : 'A timed 2:40 match. You drive during the autonomous period too.'}
+              : `A timed ${matchLength(gameId)} match. You drive during the autonomous period too.`}
           </p>
         </section>
 

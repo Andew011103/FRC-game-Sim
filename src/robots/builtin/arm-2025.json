@@ -1,0 +1,109 @@
+{
+  "id": "arm-2025",
+  "name": "Arm (2025)",
+  "description": "Custom robot",
+  "official": true,
+  "game": "reefscape-2025",
+  "color": "#57534e",
+  "team": "2025 v2",
+  "epa": 45,
+  "traversal": "auto",
+  "chassis": {
+    "length": 0.7,
+    "width": 0.7,
+    "cornerStyle": "chamfer",
+    "cornerFL": 0,
+    "cornerFR": 0,
+    "cornerBL": 0,
+    "cornerBR": 0,
+    "height": 0.14,
+    "groundClearance": 0.07,
+    "mass": 58,
+    "bumperFront": 0.08,
+    "bumperBack": 0.08,
+    "bumperLeft": 0.08,
+    "bumperRight": 0.08,
+    "bumperHeight": 0.13
+  },
+  "drivetrain": {
+    "type": "swerve",
+    "wheelBase": 0.56,
+    "trackWidth": 0.56,
+    "wheelRadius": 0.05,
+    "maxSpeed": 4.3,
+    "maxAccel": 9.5,
+    "grip": 1.15,
+    "maxAngularSpeed": 6.5
+  },
+  "subsystems": [
+    {
+      "type": "manipulator",
+      "x": 0.12,
+      "z": 0,
+      "bottom": 0.22,
+      "sizeX": 0.22,
+      "sizeZ": 0.42,
+      "sizeY": 0.12,
+      "color": "#64748b",
+      "levelL1": true,
+      "levelL2": true,
+      "levelL3": true,
+      "levelL4": false,
+      "sideL1": "front",
+      "sideL2": "front",
+      "sideL3": "front",
+      "sideL4": "front",
+      "liftTime": 0.6,
+      "processTime": 0.1,
+      "coral": true,
+      "coralPath": [
+        {
+          "forward": 0.42,
+          "right": 0,
+          "height": 0.24
+        },
+        {
+          "forward": 0.28,
+          "right": 0,
+          "height": 0.32
+        }
+      ],
+      "indexSpeed": 1.5,
+      "algae": true,
+      "algaeEffector": "shoot",
+      "algaePitch": 65,
+      "algaeSpeed": 8,
+      "algaeSpread": 2,
+      "algaeMoveAccuracy": 0
+    },
+    {
+      "type": "intake",
+      "x": 0.5,
+      "z": 0,
+      "bottom": 0.02,
+      "sizeX": 0.14,
+      "sizeZ": 0.5,
+      "sizeY": 0.16,
+      "color": "#22c55e",
+      "rate": 8,
+      "reach": 0.04,
+      "outtake": false,
+      "outtakeDirection": "away",
+      "outtakeSpeed": 3
+    },
+    {
+      "type": "climber",
+      "x": -0.2,
+      "z": 0,
+      "bottom": 0.21,
+      "sizeX": 0.07,
+      "sizeZ": 0.07,
+      "sizeY": 0.45,
+      "color": "#a3e635",
+      "maxLevel": 1,
+      "speed": 0.5,
+      "climbTime": 1.5,
+      "cages": "shallow"
+    }
+  ]
+}

@@ -73,6 +73,8 @@ export interface RobotDefinition {
   description?: string;
   /** Official robots ship with the game and are the only ones eligible for leaderboards. */
   official: boolean;
+  /** The game the robot was built for, by game id. Left out, it is a REBUILT (2026) robot. */
+  game?: string;
   color?: string;
   /** Team number, digits only. Shown in white on the bumpers and on the scoreboard. */
   team?: string;

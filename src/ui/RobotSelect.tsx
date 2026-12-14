@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { EffectWindow, RobotWindow } from '../game';
 import { PIECE_EFFECTS } from '../pass/effects';
-import { OFFICIAL_ROBOTS, findRobot } from '../robots';
+import { OFFICIAL_ROBOTS, findRobot, robotsForGame } from '../robots';
 import { configuredGame } from '../games';
 import { epaOf } from '../robots/epa';
 import { allRewards, applySkin, skinsFor, wornSkin, type Reward } from '../pass/pass';
@@ -46,12 +46,13 @@ export function RobotSelect({ onWindows, onEffectWindows }: Props) {
     };
     // By EPA, strongest first; robots without one come last, in name order.
     const epa = (robot: RobotDefinition) => epaOf(robot) ?? -Infinity;
-    return [...OFFICIAL_ROBOTS, ...customRobots].sort((a, b) => {
+    // Only robots built for the game being played.
+    return robotsForGame([...OFFICIAL_ROBOTS, ...customRobots], gameId).sort((a, b) => {
       if (sort === 'epa' && epa(a) !== epa(b)) return epa(b) - epa(a);
       if (sort === 'number' && number(a) !== number(b)) return number(a) - number(b);
       return byName(a, b);
     });
-  }, [customRobots, sort]);
+  }, [customRobots, sort, gameId]);
   const skins = useGame((state) => state.settings.skins);
   const updateSettings = useGame((state) => state.updateSettings);
   const unlocked = useUnlocked();

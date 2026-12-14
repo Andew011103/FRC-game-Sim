@@ -37,6 +37,41 @@ const BASIC_ROBOT: RobotDefinition = {
 /** The robot selected when nothing else is: the first official one. */
 export const DEFAULT_ROBOT_ID = OFFICIAL_ROBOTS[0]?.id ?? BASIC_ROBOT.id;
 
+/** The game a robot was built for. */
+export const gameOfRobot = (robot: RobotDefinition): string => robot.game ?? 'rebuilt-2026';
+
+/** A robot's name as a file name: lower-case letters, digits and dashes. */
+export function slugOf(robot: Pick<RobotDefinition, 'name'>): string {
+  return (
+    robot.name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') || 'robot'
+  );
+}
+
+/**
+ * The id, and file name, a robot is saved under as an official robot: its
+ * name as a file name, so saving it again updates the same robot. When an
+ * official robot for another game already has that name, such as a team's
+ * robot for each year, the game goes on the end, so that robot is left alone.
+ */
+export function officialIdOf(robot: Pick<RobotDefinition, 'name' | 'game'>, officials: RobotDefinition[] = OFFICIAL_ROBOTS): string {
+  const id = slugOf(robot);
+  const game = robot.game ?? 'rebuilt-2026';
+  const taken = officials.find((other) => other.id === id);
+  return !taken || gameOfRobot(taken) === game ? id : `${id}-${game}`;
+}
+
+/**
+ * The robots to offer for a game: those built for it. The practice field
+ * takes any robot.
+ */
+export function robotsForGame<T extends RobotDefinition>(robots: T[], gameId: string): T[] {
+  if (gameId === 'sandbox') return robots;
+  return robots.filter((robot) => gameOfRobot(robot) === gameId);
+}
+
 /** Looks a robot up by id among the official robots and any custom ones given. */
 export function findRobot(id: string, custom: RobotDefinition[] = []): RobotDefinition {
   return (

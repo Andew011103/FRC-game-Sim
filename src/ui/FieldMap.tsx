@@ -1,7 +1,7 @@
 import { bumperOutline, hasShapedCorners } from '../robots/outline';
 import { useEffect, useRef } from 'react';
 import { robotStart } from '../games/start';
-import type { Alliance, BoxElement, GameDefinition } from '../games/types';
+import type { Alliance, BoxElement, GameDefinition, MapMark } from '../games/types';
 import { outlineOf } from '../robots/chassis';
 import { fitsUnder } from '../robots/stats';
 import type { RobotDefinition } from '../robots/types';
@@ -143,7 +143,8 @@ export function FieldMap({ game, robot, alliance, value, onChange, station = 1, 
         onPointerCancel={() => (dragging.current = false)}
       >
         <rect className="carpet" x={0} y={0} width={length} height={width} />
-        {zone > 0 && (
+        {game.startMap?.map((mark, i) => <MapMarkView key={i} mark={mark} mine={mark.alliance === alliance} sx={sx} sy={sy} />)}
+        {!game.startMap && zone > 0 && (
           <>
             <rect className={`zone red${alliance === 'red' ? ' mine' : ''}`} x={0} y={0} width={zone} height={width} />
             <rect
@@ -155,8 +156,8 @@ export function FieldMap({ game, robot, alliance, value, onChange, station = 1, 
             />
           </>
         )}
-        <line className="centre" x1={length / 2} y1={0} x2={length / 2} y2={width} />
-        {game.statics.map((element, i) => {
+        {!game.startMap && <line className="centre" x1={length / 2} y1={0} x2={length / 2} y2={width} />}
+        {!game.startMap && game.statics.map((element, i) => {
           const shape = footprint(element);
           if (!shape) return null;
           return (
@@ -212,6 +213,14 @@ export function FieldMap({ game, robot, alliance, value, onChange, station = 1, 
       </div>
     </div>
   );
+}
+
+/** One mark of a game's own picture of the field, placed on the map. */
+function MapMarkView({ mark, mine, sx, sy }: { mark: MapMark; mine: boolean; sx: (x: number) => number; sy: (z: number) => number }) {
+  const className = `${mark.style === 'zone' || mark.style === 'element' ? mark.style : `map-${mark.style}`}${mark.alliance ? ` ${mark.alliance}` : ''}${mine ? ' mine' : ''}`;
+  if (mark.kind === 'polygon') return <polygon className={className} points={mark.points.map(([x, z]) => `${sx(x)},${sy(z)}`).join(' ')} />;
+  if (mark.kind === 'line') return <line className={className} x1={sx(mark.from[0])} y1={sy(mark.from[1])} x2={sx(mark.to[0])} y2={sy(mark.to[1])} />;
+  return <circle className={className} cx={sx(mark.at[0])} cy={sy(mark.at[1])} r={mark.radius} />;
 }
 
 /** How much floor an element covers, for elements that are upright or only tilted along the field's length. */

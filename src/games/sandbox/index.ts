@@ -23,6 +23,8 @@ export const sandbox: GameDefinition = {
   id: 'sandbox',
   name: 'Practice field',
   description: 'An open field with a bump, crates, balls and a bin. No scoring or timer.',
+  season: 'Practice',
+  pieceCards: [{ name: 'Ball', shape: 'ball', color: '#facc15' }],
   field: { length: 16.54, width: 8.07, wallHeight: 0.5 },
   statics: [...ridge(2.5, 2.4, 2.2, 1.35, 15, '#c2410c'), ...bin()],
   props: [

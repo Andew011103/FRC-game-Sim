@@ -21,6 +21,7 @@ import { Leaderboard } from './Leaderboard';
 import { SettingsScreen } from './SettingsScreen';
 import { Singleplayer } from './Singleplayer';
 import { Changelog } from './Changelog';
+import { ChangeGame } from './ChangeGame';
 import { useGame } from './store';
 
 /** Shows exactly one screen at a time over the 3D view. */
@@ -72,6 +73,10 @@ export function App() {
 
   const start = () => gameRef.current?.startMatch();
   const preview = useCallback((robot: RobotDefinition | null) => gameRef.current?.previewRobot(robot), []);
+  const previewLevel = useCallback((level: number) => gameRef.current?.setPreviewLevel(level), []);
+  const previewSide = useCallback((side: 'front' | 'back') => gameRef.current?.setPreviewSide(side), []);
+  const previewPieces = useCallback((pieces: { coral: boolean; algae: boolean }) => gameRef.current?.setPreviewPieces(pieces), []);
+  const blink = useCallback((index: number) => gameRef.current?.blinkSubsystem(index), []);
   const windows = useCallback((items: RobotWindow[]) => gameRef.current?.setWindows(items), []);
   const effectWindows = useCallback((items: EffectWindow[]) => gameRef.current?.setEffectWindows(items), []);
 
@@ -91,7 +96,8 @@ export function App() {
       {screen === 'rules' && <Rules />}
       {screen === 'settings' && <SettingsScreen />}
       {screen === 'changelog' && <Changelog />}
-      {screen === 'builder' && <Builder onPreview={preview} onTestDrive={start} />}
+      {screen === 'games' && <ChangeGame />}
+      {screen === 'builder' && <Builder onPreview={preview} onPreviewLevel={previewLevel} onPreviewSide={previewSide} onPreviewPieces={previewPieces} onBlink={blink} onTestDrive={start} />}
       {screen === 'playing' && <Hud />}
       {screen === 'playing' && <Scoreboard />}
       {screen === 'paused' && <PauseMenu onRestart={start} />}

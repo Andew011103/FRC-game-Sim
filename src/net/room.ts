@@ -65,6 +65,10 @@ class Multiplayer {
       const id = this.myId();
       if (id !== null) this.setRobot(id, asOfficialSkin(findRobot(state.robotId, state.customRobots)));
     });
+    // The room plays the host's game: a host who changes game changes the room's, once any match being played is over.
+    useGame.subscribe((state, previous) => {
+      if (state.gameId !== previous.gameId) this.syncGame();
+    });
     if (typeof window !== 'undefined') window.addEventListener('pagehide', () => this.leave());
   }
 
@@ -135,7 +139,7 @@ class Multiplayer {
     try {
       const { name, robot, accountId } = this.me();
       const host = new HostSession(name, robot, accountId);
-      host.setSettings({ mode: useGame.getState().mode });
+      host.setSettings({ mode: useGame.getState().mode, gameId: useGame.getState().gameId }, true);
       const link = await openRoom((transport) => host.accept(transport));
       this.left = false;
       this.attachHost(host, link);
@@ -179,8 +183,11 @@ class Multiplayer {
     this.link = link;
     this.code = link.code;
     this.sendLook();
-    client.onRoom = () => {
+    client.onRoom = (room) => {
       this.notice = null;
+      // Everyone in the room plays its game: picking robots, placing them and driving as that game has it.
+      const state = useGame.getState();
+      if (room.settings.gameId !== state.gameId) state.setGameId(room.settings.gameId);
       this.publish();
     };
     client.onChat = () => this.publish();
@@ -222,9 +229,21 @@ class Multiplayer {
   start(): void {
     const { host } = this;
     if (!host) return;
-    const { gameId, gameOptions } = useGame.getState();
+    this.syncGame();
+    const { gameOptions } = useGame.getState();
+    const gameId = host.room().settings.gameId;
     const sim = host.start(gameId, gameOptions[gameId] ?? {});
     this.showMatch(sim, host.setup, host.myId);
+  }
+
+  /** Host only: sets the room's game to the one this player has chosen, unless a match is being played. */
+  private syncGame(): void {
+    const { host } = this;
+    const { gameId, robotId, customRobots } = useGame.getState();
+    if (!host || host.playing || host.room().settings.gameId === gameId) return;
+    host.setSettings({ gameId });
+    // The robot picked for the new game, sent again now the room takes it (sent before, it was for the wrong game).
+    this.setRobot(host.myId, asOfficialSkin(findRobot(robotId, customRobots)));
   }
 
   private ask(message: Parameters<ClientSession['request']>[0]): void {

@@ -1,4 +1,5 @@
 import { accountsAvailable } from '../account/account';
+import { findGame } from '../games';
 import { useGame, type Screen } from './store';
 
 /** What each button on the first screen leads to. Null means it is not built yet. */
@@ -7,7 +8,7 @@ const ENTRIES: { label: string; screen: Screen | null; note?: string }[] = [
   { label: 'Multiplayer', screen: 'multiplayer' },
   { label: 'Leaderboard', screen: 'leaderboard' },
   { label: 'Changelog', screen: 'changelog' },
-  { label: 'Change game', screen: null, note: 'Coming soon' },
+  { label: 'Change game', screen: 'games' },
   { label: 'Settings', screen: 'settings' },
 ];
 
@@ -19,6 +20,7 @@ export function Home() {
   const account = useGame((state) => state.account);
   const showSignIn = useGame((state) => state.showSignIn);
   const name = useGame((state) => state.settings.displayName);
+  const gameTitle = findGame(useGame((state) => state.gameId)).title;
   // Without an account linked, the player button leads to signing in instead.
   const signedOut = accountsAvailable && !account;
 
@@ -42,7 +44,7 @@ export function Home() {
       </nav>
       <div className="home-menu">
         <p className="eyebrow">Robot driving simulator</p>
-        <h1>Drive Practice</h1>
+        <h1>{gameTitle ? `${gameTitle} Drive Practice` : 'Drive Practice'}</h1>
         {ENTRIES.map((entry) => (
           <button
             key={entry.label}

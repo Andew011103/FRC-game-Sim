@@ -154,8 +154,44 @@ export class Game {
 
   /** Shows one robot by itself for the builder, with its mechanisms deployed, or the empty floor when there is none. */
   previewRobot(def: RobotDefinition | null): void {
-    const sim = new SimWorld(garage);
-    this.replaceWorld(sim, def ? sim.addRobot(def) : null);
+    const sim = new SimWorld(garage, { showcase: true });
+    sim.previewLevel = this.previewLevel;
+    sim.previewSide = this.previewSide;
+    sim.previewPieces = this.previewPieces;
+    const robot = def ? sim.addRobot(def) : null;
+    // A blink still going carries on in the robot built again after a change.
+    if (robot) robot.blink = this.blink;
+    this.replaceWorld(sim, robot);
+  }
+
+  /** The level the builder shows elevators raised to, 0 for lowered, and the side shown at a level placing toward either. */
+  private previewLevel = 0;
+  private previewSide: 'front' | 'back' = 'back';
+  private previewPieces = { coral: true, algae: true };
+  private blink: SimRobot['blink'] = null;
+
+  /** Whether the robot the builder shows, and every one it shows after, draws the coral and the algae its end effector holds. */
+  setPreviewPieces(pieces: { coral: boolean; algae: boolean }): void {
+    this.previewPieces = pieces;
+    if (this.sim.showcase) this.sim.previewPieces = pieces;
+  }
+
+  /** Has one of the parts of the robot the builder shows blink, by its place in the robot's list, so it can be told apart. */
+  blinkSubsystem(index: number): void {
+    this.blink = { subsystem: index, started: performance.now() };
+    if (this.sim.showcase && this.player) this.player.blink = this.blink;
+  }
+
+  /** Raises the elevators of the robot the builder shows to a level, and of every robot it shows after. */
+  setPreviewLevel(level: number): void {
+    this.previewLevel = level;
+    if (this.sim.showcase) this.sim.previewLevel = level;
+  }
+
+  /** At a level placing toward either side, shows the robot the builder shows placing toward this one. */
+  setPreviewSide(side: 'front' | 'back'): void {
+    this.previewSide = side;
+    if (this.sim.showcase) this.sim.previewSide = side;
   }
 
   /** Swaps in a newly built world. The old one is only destroyed once the new one exists. */
@@ -273,7 +309,7 @@ export class Game {
       else {
         const robotId = this.player.def.id;
         const score = results[this.player.alliance];
-        void submitRun(robotId, score).then((note) => useGame.getState().setLeaderboardNote(note ?? `Your ${score} is on the ${this.player?.def.name ?? ''} leaderboard.`));
+        void submitRun(this.sim.game.id, robotId, score).then((note) => useGame.getState().setLeaderboardNote(note ?? `Your ${score} is on the ${this.player?.def.name ?? ''} leaderboard.`));
       }
     }
     const { screen, showResults, setResults } = useGame.getState();
@@ -328,7 +364,7 @@ export class Game {
 
     const state = useGame.getState();
     const { settings, screen } = state;
-    const driverInput = this.input.read(this.player?.climbing ?? false);
+    const driverInput = this.input.read(this.player?.climbing ?? false, this.sim.game.controls);
     if (settings.constantIntake) driverInput.intake = true;
     // A speed preset holds driving and turning to its share of top speed.
     if (state.speedPreset !== null) {

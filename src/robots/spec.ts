@@ -17,28 +17,51 @@ export const CORNER_FIELDS: FieldSpec[] = [
     ],
     hideIf: 'round',
   },
-  { key: 'cornerFL', label: 'Front-left corner cut', kind: 'number', default: 0, min: 0, max: 0.4, step: 0.01, unit: 'm', hideIf: 'round' },
-  { key: 'cornerFR', label: 'Front-right corner cut', kind: 'number', default: 0, min: 0, max: 0.4, step: 0.01, unit: 'm', hideIf: 'round' },
-  { key: 'cornerBL', label: 'Back-left corner cut', kind: 'number', default: 0, min: 0, max: 0.4, step: 0.01, unit: 'm', hideIf: 'round' },
-  { key: 'cornerBR', label: 'Back-right corner cut', kind: 'number', default: 0, min: 0, max: 0.4, step: 0.01, unit: 'm', hideIf: 'round' },
+  ...(
+    [
+      ['cornerFL', 'Front-left', 'front left'],
+      ['cornerFR', 'Front-right', 'front right'],
+      ['cornerBL', 'Back-left', 'back left'],
+      ['cornerBR', 'Back-right', 'back right'],
+    ] as const
+  ).map(
+    ([key, corner, part]): FieldSpec => ({
+      key,
+      label: `${corner} corner cut`,
+      kind: 'number',
+      default: 0,
+      min: 0,
+      max: 0.4,
+      step: 0.01,
+      unit: 'm',
+      row: { name: 'Corner cut sizes', part },
+      hideIf: 'round',
+    }),
+  ),
 ];
 
+/** The frame's size, as one row in the builder. */
+const frameSize = (part: string) => ({ row: { name: 'Shape', part } });
+
 export const FRAME_FIELDS: FieldSpec[] = [
-  { key: 'length', label: 'Length', kind: 'number', default: 0.7, min: 0.4, max: 0.9, step: 0.01, unit: 'm' },
   { key: 'round', label: 'Round frame (the length is its diameter)', kind: 'boolean', default: false },
-  { key: 'width', label: 'Width', kind: 'number', default: 0.7, min: 0.4, max: 0.9, step: 0.01, unit: 'm', hideIf: 'round' },
+  { key: 'length', label: 'Length', kind: 'number', default: 0.7, min: 0.4, max: 0.9, step: 0.01, unit: 'm', ...frameSize('length') },
+  { key: 'width', label: 'Width', kind: 'number', default: 0.7, min: 0.4, max: 0.9, step: 0.01, unit: 'm', hideIf: 'round', ...frameSize('width') },
+  { key: 'height', label: 'Height', kind: 'number', default: 0.24, min: 0.1, max: 0.45, step: 0.01, unit: 'm', ...frameSize('height') },
   ...CORNER_FIELDS,
-  { key: 'height', label: 'Height', kind: 'number', default: 0.24, min: 0.1, max: 0.45, step: 0.01, unit: 'm' },
   { key: 'groundClearance', label: 'Ground clearance', kind: 'number', default: 0.07, min: 0.03, max: 0.12, step: 0.01, unit: 'm' },
   { key: 'mass', label: 'Weight', kind: 'number', default: 55, min: 20, max: 70, step: 1, unit: 'kg' },
 ];
 
+/** How far the bumper sticks out on each side, as one row in the builder. */
+const bumperSide = (part: string) => ({ row: { name: 'Sticks out', part } });
+
 /** How far the bumper sticks out on each side (0 leaves the side bare) and how tall the band is. */
 export const BUMPER_FIELDS: FieldSpec[] = [
-  { key: 'bumperFront', label: 'Front', kind: 'number', default: 0.08, min: 0, max: 0.3, step: 0.01, unit: 'm' },
-  { key: 'bumperBack', label: 'Back', kind: 'number', default: 0.08, min: 0, max: 0.3, step: 0.01, unit: 'm', hideIf: 'round' },
-  { key: 'bumperLeft', label: 'Left', kind: 'number', default: 0.08, min: 0, max: 0.3, step: 0.01, unit: 'm', hideIf: 'round' },
-  { key: 'bumperRight', label: 'Right', kind: 'number', default: 0.08, min: 0, max: 0.3, step: 0.01, unit: 'm', hideIf: 'round' },
+  { key: 'bumperFront', label: 'Front', kind: 'number', default: 0.08, min: 0, max: 0.3, step: 0.01, unit: 'm', ...bumperSide('front') },
+  { key: 'bumperBack', label: 'Back', kind: 'number', default: 0.08, min: 0, max: 0.3, step: 0.01, unit: 'm', hideIf: 'round', ...bumperSide('back') },
+  { key: 'bumperLeft', label: 'Left', kind: 'number', default: 0.08, min: 0, max: 0.3, step: 0.01, unit: 'm', hideIf: 'round', ...bumperSide('left') },
+  { key: 'bumperRight', label: 'Right', kind: 'number', default: 0.08, min: 0, max: 0.3, step: 0.01, unit: 'm', hideIf: 'round', ...bumperSide('right') },
   { key: 'bumperHeight', label: 'Band height', kind: 'number', default: 0.13, min: 0.03, max: 0.3, step: 0.01, unit: 'm' },
 ];
 
@@ -65,7 +88,7 @@ export const WHEEL_INSET = 0.07;
 export const WHEEL_RADIUS = 0.05;
 export const MAX_SUBSYSTEMS = 8;
 /** How many parts that are only for looks (LED strips, see-through structures) a robot may have, on top of its subsystems. */
-export const MAX_DECORATIONS = 12;
+export const MAX_DECORATIONS = 20;
 
 /** Whether a part is only for looks: an LED strip or a see-through structure. These do not count as subsystems. */
 export const isDecoration = (part: { type: string; solid?: unknown }): boolean =>

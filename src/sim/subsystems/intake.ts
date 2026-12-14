@@ -2,6 +2,7 @@ import { outlineOf } from '../../robots/chassis';
 import type { SubsystemDef } from '../../robots/types';
 import { add, conjugate, normalize, rotate, scale, sub, v3, type Vec3 } from '../math';
 import {
+  inSection,
   numberOr,
   resolveSettings,
   shapeCenter,
@@ -99,6 +100,11 @@ class Intake implements Subsystem {
     this.cooldown = (0.4 + 1.2 * sim.random()) / this.settings.rate;
   }
 
+  /** Where pieces come in: the middle of the box. */
+  get mouth(): Vec3 {
+    return this.center;
+  }
+
   step(ctx: SubsystemContext): void {
     const { sim, robot, input, dt } = ctx;
     const outtaking = input.outtake && this.settings.outtake;
@@ -115,9 +121,13 @@ class Intake implements Subsystem {
     const inverseRot = conjugate(robot.rotation());
     const pieces = sim.pieces;
     const { center, halfSize, range } = this;
+    // On a robot with a mechanism it passes pieces on to, such as an end effector, it takes only what that will take.
+    const receivers = robot.subsystems.filter((subsystem) => subsystem.receives);
 
     for (let i = 0; i < pieces.count; i++) {
       if (pieces.heldBy[i] !== -1) continue;
+      const receiver = receivers.find((subsystem) => subsystem.receives!(pieces.shapes[i], pieces));
+      if (receivers.length > 0 && !receiver) continue;
       const dx = pieces.cur[i * 3] - origin.x;
       const dz = pieces.cur[i * 3 + 2] - origin.z;
       if (dx * dx + dz * dz > range * range) continue;
@@ -131,7 +141,10 @@ class Intake implements Subsystem {
       const pull = pieces.radii[i] + this.settings.reach;
       if (gapX * gapX + gapY * gapY + gapZ * gapZ > pull * pull) continue;
 
-      robot.store(sim, i);
+      // The way the piece lies as it is caught, in the robot's own space: a coral's length runs along its own x axis.
+      const axis = rotate(inverseRot, rotate(pieces.rotation(i), v3(1, 0, 0)));
+      if (!robot.store(sim, i)) return;
+      receiver?.receive?.(i, local, axis);
       // The fuel already in the hopper bears down on the intake, slowing it a little for each piece.
       this.cooldown = 1 / (this.settings.rate * robot.boost.intakeSpeed * robot.intakeLoad());
       return;
@@ -150,8 +163,11 @@ export const intakeSpec: SubsystemSpec = {
   description: 'Collects any game piece that touches this box, or comes within its reach, while the intake button is held.',
   fields: [
     ...shapeFields('#22c55e'),
-    { key: 'rate', label: 'Pickup rate', kind: 'number', default: 8, min: 1, max: 30, unit: 'pieces/s' },
-    { key: 'reach', label: 'Pulls pieces in from', kind: 'number', default: 0.04, min: 0, max: 0.3, step: 0.01, unit: 'm away' },
+    ...inSection('Pickup', [
+      { key: 'rate', label: 'Pickup rate', kind: 'number', default: 8, min: 1, max: 30, unit: 'pieces/s' },
+      { key: 'reach', label: 'Pulls pieces in from', kind: 'number', default: 0.04, min: 0, max: 0.3, step: 0.01, unit: 'm away' },
+    ]),
+    ...inSection('Outtake', [
     { key: 'outtake', label: 'Can outtake (push pieces back out)', kind: 'boolean', default: false },
     {
       key: 'outtakeDirection',
@@ -168,6 +184,7 @@ export const intakeSpec: SubsystemSpec = {
       showIf: 'outtake',
     },
     { key: 'outtakeSpeed', label: 'Outtake speed', kind: 'number', default: 3, min: 0.5, max: 12, step: 0.1, unit: 'm/s', showIf: 'outtake' },
+    ]),
   ],
   upgrade: (def, chassis) => {
     // Older files gave a side, a width and a reach past the bumper.

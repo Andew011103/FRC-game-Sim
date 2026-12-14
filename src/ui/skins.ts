@@ -1,5 +1,5 @@
 import { PASS, SHOP, applySkin, skinFrom, type Tier } from '../pass/pass';
-import { findRobot } from '../robots';
+import { findRobot, gameOfRobot, robotsForGame } from '../robots';
 import { sanitizeRobot } from '../robots/custom';
 import type { RobotDefinition } from '../robots/types';
 import { useGame } from './store';
@@ -25,6 +25,8 @@ export function openSkinInBuilder(robotId: string, existing?: { id: string; name
   });
   if (!draft) return;
   const state = useGame.getState();
+  // The builder lists the robots of the game being played, so a skin for another game's robot switches to that game.
+  if (robotsForGame([base], state.gameId).length === 0) state.setGameId(gameOfRobot(base));
   state.saveRobot(draft);
   state.setBuilderFocus(draft.id);
   state.setScreen('builder');

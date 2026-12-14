@@ -240,6 +240,50 @@ describe('turned parts, decorations and game piece effects', () => {
     expect(quarter.z).toBeCloseTo(-1, 6);
   });
 
+  it('draws a turned part the way the physics turns it, and each of turn, tilt and side moves it differently', async () => {
+    const THREE = await import('three');
+    const { turnPoint, turnQuat, TURN_ORDER } = await import('../src/sim/subsystems/types');
+    const deg = Math.PI / 180;
+    const drawn = (turn: { yaw: number; pitch: number; roll: number }, p: { x: number; y: number; z: number }) => {
+      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(turn.roll * deg, turn.yaw * deg, turn.pitch * deg, TURN_ORDER));
+      return new THREE.Vector3(p.x, p.y, p.z).applyQuaternion(q);
+    };
+    for (const turn of [
+      { yaw: 30, pitch: -50, roll: 75 },
+      { yaw: -90, pitch: 20, roll: 0 },
+      { yaw: -90, pitch: 0, roll: 20 },
+      { yaw: 140, pitch: 70, roll: -110 },
+    ]) {
+      const q = turnQuat(turn);
+      const three = new THREE.Quaternion().setFromEuler(new THREE.Euler(turn.roll * deg, turn.yaw * deg, turn.pitch * deg, TURN_ORDER));
+      // The same turn either way (a quaternion and its negative are the same turn).
+      expect(Math.abs(q.x * three.x + q.y * three.y + q.z * three.z + q.w * three.w)).toBeCloseTo(1, 6);
+      for (const p of [{ x: 1, y: 0, z: 0 }, { x: 0, y: 1, z: 0 }, { x: 0.3, y: -0.2, z: 0.5 }]) {
+        const a = drawn(turn, p);
+        const b = turnPoint(p, turn);
+        expect(a.x).toBeCloseTo(b.x, 6);
+        expect(a.y).toBeCloseTo(b.y, 6);
+        expect(a.z).toBeCloseTo(b.z, 6);
+      }
+    }
+    // Turned a quarter, tilting raises its front, and rolling leaves its length where it is but tips its top over.
+    const tilted = drawn({ yaw: -90, pitch: 30, roll: 0 }, { x: 1, y: 0, z: 0 });
+    expect(tilted.y).toBeCloseTo(0.5, 6);
+    const rolled = { yaw: -90, pitch: 0, roll: 30 };
+    const length = drawn(rolled, { x: 1, y: 0, z: 0 });
+    expect(length.z).toBeCloseTo(1, 6);
+    expect(drawn(rolled, { x: 0, y: 1, z: 0 }).y).toBeCloseTo(Math.cos(30 * deg), 6);
+    // Tilted to point straight down, the side leans it over to the left while a turn only spins it where it is.
+    const leaning = drawn({ yaw: 0, pitch: -90, roll: 30 }, { x: 1, y: 0, z: 0 });
+    expect(leaning.y).toBeCloseTo(-Math.cos(30 * deg), 6);
+    expect(leaning.z).toBeCloseTo(-0.5, 6);
+    expect(drawn({ yaw: 30, pitch: -90, roll: 0 }, { x: 1, y: 0, z: 0 }).y).toBeCloseTo(-1, 6);
+    // Leaning, then turned: it leans the way it is turned to.
+    const turnedLean = drawn({ yaw: 90, pitch: -90, roll: 30 }, { x: 1, y: 0, z: 0 });
+    expect(turnedLean.x).toBeCloseTo(-0.5, 6);
+    expect(turnedLean.y).toBeCloseTo(-Math.cos(30 * deg), 6);
+  });
+
   it('a turned LED strip has its segments along the turned line, each turned with it', () => {
     const def = sanitizeRobot({
       chassis: {},

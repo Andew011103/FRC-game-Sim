@@ -4,7 +4,7 @@ import { FIELD, buildField, goals, passTarget, spawns, startAreas, startZone, ta
 import { createRebuiltRules, type HumanPlayer } from './rules';
 
 /** How good the human player at the outpost is: throws per second and the share that go in. */
-const HUMAN_PLAYERS: Record<string, HumanPlayer & { name: string }> = {
+export const HUMAN_PLAYERS: Record<string, HumanPlayer & { name: string }> = {
   // Never throws: the fuel stays with them unless a driver has them drop the chute.
   milstein: { name: 'Milstein Final 2', perSecond: 0, accuracy: 0 },
   brick: { name: 'Brick', perSecond: 1, accuracy: 0.1 },
@@ -34,18 +34,21 @@ interface RebuiltOptions {
   fouls: boolean;
 }
 
+/** The human player choice, shared with other games that have a throwing human player. */
+export const HUMAN_PLAYER_OPTION: FieldSpec = {
+  key: 'humanPlayer',
+  label: 'Human player',
+  kind: 'choice',
+  default: 'default',
+  options: Object.entries(HUMAN_PLAYERS).map(([value, player]) => ({
+    value,
+    label: `${player.name} · ${player.perSecond}/s · ${+(player.accuracy * 100).toFixed(1)}% in`,
+  })),
+};
+
 /** The choices offered on the menu before a match. */
 const OPTIONS: FieldSpec[] = [
-  {
-    key: 'humanPlayer',
-    label: 'Human player',
-    kind: 'choice',
-    default: 'default',
-    options: Object.entries(HUMAN_PLAYERS).map(([value, player]) => ({
-      value,
-      label: `${player.name} · ${player.perSecond}/s · ${+(player.accuracy * 100).toFixed(1)}% in`,
-    })),
-  },
+  HUMAN_PLAYER_OPTION,
   {
     key: 'fuel',
     label: 'Fuel on the field',
@@ -73,6 +76,9 @@ function build(values: Record<string, unknown>): GameDefinition {
     id: 'rebuilt-2026',
     name: 'REBUILT (2026)',
     description: 'Shoot fuel into your hub while it is active, then climb the tower.',
+    title: 'REBUILT',
+    season: '2026',
+    pieceCards: [{ name: 'Fuel', shape: 'ball', color: '#facc15' }],
     field: FIELD,
     statics,
     props: [],

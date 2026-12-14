@@ -1,3 +1,4 @@
+import { findGame } from '../games';
 import type { Alliance, Bonus, StatusInfo } from '../games/types';
 import { NEUTRAL_INPUT, type DriverInput } from '../input/types';
 import type { RobotDefinition } from '../robots/types';
@@ -16,17 +17,20 @@ import {
   SNAPSHOT_EVERY,
   buildNetWorld,
   cleanAccount,
+  cleanGameId,
   cleanName,
   cleanPose,
   cleanSeat,
   decodeInput,
   cleanLook,
   encodeInput,
+  firstRobotFor,
   mayChangeRobot,
   playerFromWire,
   playersToWire,
   robotFromWire,
   robotAllowed,
+  robotForGame,
   robotToWire,
   setupFromWire,
   type ChatLine,
@@ -189,8 +193,10 @@ export class HostSession {
       peer.transport.close();
     };
     if (message.protocol !== PROTOCOL) return refuse('This player is on a different version of the game.');
-    const robot = robotFromWire(message.robot);
-    if (!robot) return refuse('That robot cannot be read.');
+    const sent = robotFromWire(message.robot);
+    if (!sent) return refuse('That robot cannot be read.');
+    // A robot for another game is swapped for one of the room's; the player then picks their own from the room's game.
+    const robot = robotForGame(sent, this.settings.gameId) ? sent : (firstRobotFor(this.settings.gameId) ?? sent);
 
     // Someone who was here before the host changed keeps their place.
     const back = typeof message.rejoin === 'number' && this.expected.has(message.rejoin) ? message.rejoin : null;
@@ -289,7 +295,8 @@ export class HostSession {
     } else if (message.type === 'robot') {
       if (!this.canChangeRobot(actorId, target.id)) return;
       const robot = robotFromWire(message.robot);
-      if (!robot) return;
+      // Only robots for the room's game.
+      if (!robot || !robotForGame(robot, this.settings.gameId)) return;
       target.robot = robot;
       // Another robot may not fit where the last one was placed.
       target.pose = null;
@@ -304,11 +311,20 @@ export class HostSession {
     this.onChat?.([line]);
   }
 
-  /** Host only: changes the room's settings. */
-  setSettings(change: Partial<RoomSettings>): void {
+  /** Host only: changes the room's settings, with a note in the chat for each change unless `quiet`, as when the room opens. */
+  setSettings(change: Partial<RoomSettings>, quiet = false): void {
     const before = this.settings;
-    this.settings = { ...this.settings, ...change };
+    this.settings = { ...this.settings, ...change, gameId: cleanGameId(change.gameId ?? this.settings.gameId) };
     const after = this.settings;
+    if (after.gameId !== before.gameId) {
+      // Another game: every robot starts at its station's usual spot, and a robot for the last game is swapped for one of this one's.
+      for (const player of this.players) {
+        player.pose = null;
+        if (!robotForGame(player.robot, after.gameId)) player.robot = firstRobotFor(after.gameId) ?? player.robot;
+      }
+    }
+    if (quiet) return this.roomChanged();
+    if (after.gameId !== before.gameId) this.note(`The host changed the game to ${findGame(after.gameId).title ?? findGame(after.gameId).name}.`);
     if (after.robotRights !== before.robotRights) this.note(`The host changed the room so ${RIGHTS_NOTES[after.robotRights]}.`);
     if (after.mode !== before.mode) this.note(`The host set the match to ${after.mode === 'match' ? 'a timed match' : 'free practice, with no clock'}.`);
     if (after.powerUps !== before.powerUps) this.note(after.powerUps ? 'The host allowed power-ups.' : 'The host turned power-ups off.');
@@ -552,7 +568,8 @@ export class ClientSession {
       const players = (Array.isArray(message.room.players) ? message.room.players : [])
         .map(playerFromWire)
         .filter((player): player is PlayerInfo => player !== null);
-      this.room = { ...message.room, players, settings: { ...DEFAULT_ROOM_SETTINGS, ...message.room.settings } };
+      const settings = { ...DEFAULT_ROOM_SETTINGS, ...message.room.settings };
+      this.room = { ...message.room, players, settings: { ...settings, gameId: cleanGameId(settings.gameId) } };
       this.onRoom?.(this.room);
     } else if (message.type === 'chat') {
       const lines: ChatLine[] = (Array.isArray(message.lines) ? message.lines : []).map((line) => ({

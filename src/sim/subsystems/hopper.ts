@@ -6,6 +6,8 @@ import type { SubsystemDef } from '../../robots/types';
 import { add, conjugate, rotate, scale, v3, type Vec3 } from '../math';
 import {
   Toggle,
+  SHAPE_SECTION,
+  inSection,
   numberOr,
   resolveSettings,
   shapeCenter,
@@ -147,6 +149,7 @@ class Hopper implements Subsystem {
       yaw: 0,
       pitch: 0,
       visible: false,
+      notMechanism: true,
     });
 
     if (settings.expandable) {
@@ -410,6 +413,8 @@ function netEndOf(s: HopperSettings): { points: Point[]; depth: number } | null 
 
 const whenExpandable = { showIf: 'expandable' } as const;
 const whenNet = { showIf: 'expandable', showWhen: { key: 'extensionType', value: 'net' } } as const;
+/** The extension's size, as one row in the builder: 0 keeps the hopper's own. */
+const EXTENSION_SIZE = "Extension size, 0 keeps the hopper's";
 
 export const hopperSpec: SubsystemSpec = {
   type: 'hopper',
@@ -418,24 +423,29 @@ export const hopperSpec: SubsystemSpec = {
     'Holds collected game pieces and shows how full the robot is. Can optionally slide out an extension, of any size, for extra room.',
   fields: [
     ...shapeFields('#475569'),
-    { key: 'round', label: 'Round (a drum; length and width are its two diameters)', kind: 'boolean', default: false },
-    {
-      key: 'openTop',
-      label: 'Open top: fuel falling onto it drops straight in (and taking fuel from the hub before it lands is a foul)',
-      kind: 'boolean',
-      default: false,
-    },
-    ...CORNER_FIELDS,
-    { key: 'capacity', label: 'Capacity', kind: 'number', default: 20, min: 1, max: 200, step: 1, unit: 'pieces' },
-    {
-      key: 'intakeSlowdown',
-      label: 'Intake slowdown for each piece held (0.003 = each one makes the intake 0.3% slower)',
-      kind: 'number',
-      default: 0.003,
-      min: 0,
-      max: 0.05,
-      step: 0.001,
-    },
+    ...inSection(SHAPE_SECTION, [
+      { key: 'round', label: 'Round (a drum; length and width are its two diameters)', kind: 'boolean', default: false },
+      {
+        key: 'openTop',
+        label: 'Open top: fuel falling onto it drops straight in (and taking fuel from the hub before it lands is a foul)',
+        kind: 'boolean',
+        default: false,
+      },
+      ...CORNER_FIELDS,
+    ]),
+    ...inSection('Capacity', [
+      { key: 'capacity', label: 'Capacity', kind: 'number', default: 20, min: 1, max: 200, step: 1, unit: 'pieces' },
+      {
+        key: 'intakeSlowdown',
+        label: 'Intake slowdown for each piece held (0.003 = each one makes the intake 0.3% slower)',
+        kind: 'number',
+        default: 0.003,
+        min: 0,
+        max: 0.05,
+        step: 0.001,
+      },
+    ]),
+    ...inSection('Expansion', [
     { key: 'expandable', label: 'Expands', kind: 'boolean', default: false },
     {
       key: 'extensionType',
@@ -464,14 +474,48 @@ export const hopperSpec: SubsystemSpec = {
     },
     { key: 'expandDistance', label: 'Grows by (a net, when full)', kind: 'number', default: 0.3, min: 0.02, max: 0.8, step: 0.01, unit: 'm', ...whenExpandable },
     { key: 'expandTime', label: 'Time to expand (a net, to catch up with the fuel)', kind: 'number', default: 0.4, min: 0.05, max: 2, step: 0.05, unit: 's', ...whenExpandable },
-    { key: 'extWidth', label: 'Extension width (0 = as hopper)', kind: 'number', default: 0, min: 0, max: 1.2, step: 0.01, unit: 'm', ...whenExpandable },
-    { key: 'extHeight', label: 'Extension height (0 = as hopper)', kind: 'number', default: 0, min: 0, max: 1.4, step: 0.01, unit: 'm', ...whenExpandable },
-    { key: 'extShift', label: 'Extension moved sideways', kind: 'number', default: 0, min: -0.6, max: 0.6, step: 0.01, unit: 'm', ...whenExpandable },
-    { key: 'extLift', label: 'Extension moved up', kind: 'number', default: 0, min: -0.6, max: 0.6, step: 0.01, unit: 'm', ...whenExpandable },
+    {
+      key: 'extWidth',
+      label: 'Extension width (0 = as hopper)',
+      kind: 'number',
+      default: 0,
+      min: 0,
+      max: 1.2,
+      step: 0.01,
+      unit: 'm',
+      row: { name: EXTENSION_SIZE, part: 'width' },
+      ...whenExpandable,
+    },
+    {
+      key: 'extHeight',
+      label: 'Extension height (0 = as hopper)',
+      kind: 'number',
+      default: 0,
+      min: 0,
+      max: 1.4,
+      step: 0.01,
+      unit: 'm',
+      row: { name: EXTENSION_SIZE, part: 'height' },
+      ...whenExpandable,
+    },
+    {
+      key: 'extShift',
+      label: 'Extension moved sideways',
+      kind: 'number',
+      default: 0,
+      min: -0.6,
+      max: 0.6,
+      step: 0.01,
+      unit: 'm',
+      row: { name: 'Extension moved', part: 'sideways' },
+      ...whenExpandable,
+    },
+    { key: 'extLift', label: 'Extension moved up', kind: 'number', default: 0, min: -0.6, max: 0.6, step: 0.01, unit: 'm', row: { name: 'Extension moved', part: 'up' }, ...whenExpandable },
     { key: 'expandedCapacity', label: 'Capacity when expanded', kind: 'number', default: 40, min: 1, max: 200, step: 1, unit: 'pieces', ...whenExpandable },
     { key: 'netColor', label: 'Net color', kind: 'color', default: '#111111', ...whenNet },
     { key: 'netTint', label: 'Net tint', kind: 'color', default: '#e5e7eb', ...whenNet },
     { key: 'netTintStrength', label: 'Net tint strength', kind: 'number', default: 28, min: 0, max: 90, step: 1, unit: '%', ...whenNet },
+    ]),
   ],
   upgrade: (def, chassis) => {
     const upgraded: SubsystemDef = {

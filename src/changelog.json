@@ -1,6 +1,21 @@
 {
   "entries": [
     {
+      "title": "REEFSCAPE (2025)",
+      "date": "2026-12-13",
+      "changes": [
+        "REEFSCAPE (2025)",
+        "Coral and algae game pieces",
+        "Elevator and end effector subsystem",
+        "Builder categories and coordinate rows",
+        "REEFSCAPE leaderboards and champion skins",
+        "REEFSCAPE multiplayer",
+        "Telescoping end effectors",
+        "LED conditions changes, including match time-based conditions",
+        "Decorations limit raised"
+      ]
+    },
+    {
       "title": "Speed Presets and HP update",
       "date": "2026-12-03",
       "changes": [
@@ -17,7 +32,8 @@
         "Nets match chamfered and round hoppers, with their own colors",
         "Intakes slow down as the hopper fills",
         "Fuel adds weight to robots",
-        "Shooters can fire faster or slower depending on how full the robot is"
+        "Shooters can fire faster or slower depending on how full the robot is",
+        "Change game screen"
       ]
     },
     {

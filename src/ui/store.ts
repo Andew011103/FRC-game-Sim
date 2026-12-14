@@ -1,7 +1,8 @@
 import { create } from 'zustand';
+import { GAMES } from '../games';
 import type { Alliance, Bonus } from '../games/types';
 import type { CameraMode } from '../render/scene';
-import { DEFAULT_ROBOT_ID } from '../robots';
+import { DEFAULT_ROBOT_ID, OFFICIAL_ROBOTS, findRobot, robotsForGame } from '../robots';
 import { loadCustomRobots, saveCustomRobots } from '../robots/custom';
 import type { RobotDefinition } from '../robots/types';
 import { loadSettings, saveSettings, type Quality, type Settings } from '../settings';
@@ -35,6 +36,7 @@ export type Screen =
   | 'rules'
   | 'settings'
   | 'changelog'
+  | 'games'
   | 'builder'
   | 'playing'
   | 'paused'
@@ -236,6 +238,8 @@ interface GameState {
   setRobotId: (robotId: string) => void;
   setAlliance: (alliance: Alliance) => void;
   setGameOption: (gameId: string, key: string, value: unknown) => void;
+  /** Switches to another game, remembered for next time. */
+  setGameId: (gameId: string) => void;
   setStartPose: (pose: StartPose | null) => void;
   setFieldCentric: (fieldCentric: boolean) => void;
   setCamera: (camera: CameraMode) => void;
@@ -248,11 +252,24 @@ interface GameState {
 
 const initialSettings = loadSettings();
 
+const GAME_KEY = 'drive-practice.game';
+
+/** The game this player last chose, if the browser kept it and it still exists; otherwise the first. */
+function savedGame(): string {
+  try {
+    const saved = localStorage.getItem(GAME_KEY);
+    if (saved && GAMES.some((game) => game.id === saved)) return saved;
+  } catch {
+    // Storage can be blocked; use the first game.
+  }
+  return GAMES[0].id;
+}
+
 /** State shared between the React interface and the game loop. */
 export const useGame = create<GameState>((set) => ({
   ready: false,
   screen: 'home',
-  gameId: 'rebuilt-2026',
+  gameId: savedGame(),
   // A timed match unless the player's account says they last chose free practice.
   mode: 'match',
   robotId: DEFAULT_ROBOT_ID,
@@ -346,6 +363,22 @@ export const useGame = create<GameState>((set) => ({
   // Another robot may not fit where the last one was placed, and the other alliance starts at the other end.
   setRobotId: (robotId) => set({ robotId, startPose: null }),
   setAlliance: (alliance) => set({ alliance, startPose: null }),
+  setGameId: (gameId) => {
+    if (!GAMES.some((game) => game.id === gameId)) return;
+    try {
+      localStorage.setItem(GAME_KEY, gameId);
+    } catch {
+      // Not remembered for next time; it still applies now.
+    }
+    // A starting spot placed on one field means nothing on another, and a robot built for another game is swapped
+    // for the first one built for this one.
+    set((state) => {
+      const current = findRobot(state.robotId, state.customRobots);
+      const fits = robotsForGame([current], gameId).length > 0;
+      const first = robotsForGame([...OFFICIAL_ROBOTS, ...state.customRobots], gameId)[0];
+      return { gameId, startPose: null, ...(fits || !first ? {} : { robotId: first.id }) };
+    });
+  },
   setGameOption: (gameId, key, value) =>
     set((state) => ({
       gameOptions: { ...state.gameOptions, [gameId]: { ...state.gameOptions[gameId], [key]: value } },
@@ -361,3 +394,6 @@ export const useGame = create<GameState>((set) => ({
   showResults: (results) => set({ results, screen: 'results' }),
   setResults: (results) => set({ results }),
 }));
+
+// A robot remembered from another game is swapped for one built for the game chosen last time.
+useGame.getState().setGameId(useGame.getState().gameId);

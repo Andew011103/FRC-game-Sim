@@ -26,6 +26,15 @@ export type Control =
   | 'climb'
   | 'powerUp'
   | 'humanDrop'
+  | 'alignLeft'
+  | 'alignRight'
+  | 'level1'
+  | 'level2'
+  | 'level3'
+  | 'level4'
+  | 'reefScore'
+  | 'reefScore2'
+  | 'reefClimb'
   | 'fieldCentric'
   | 'camera'
   | 'reset'
@@ -50,6 +59,15 @@ export const CONTROLS: { id: Control; label: string; stick?: string }[] = [
   { id: 'climb', label: 'Climb: hold to go up, hold again to come down' },
   { id: 'powerUp', label: 'Use your power-up' },
   { id: 'humanDrop', label: 'Human player: drop the chute onto the field (singleplayer)' },
+  { id: 'alignLeft', label: 'Line up on the nearest left branch (REEFSCAPE)' },
+  { id: 'alignRight', label: 'Line up on the nearest right branch (REEFSCAPE)' },
+  { id: 'level1', label: 'Elevator to L1, the trough (REEFSCAPE)' },
+  { id: 'level2', label: 'Elevator to L2 (REEFSCAPE)' },
+  { id: 'level3', label: 'Elevator to L3 (REEFSCAPE)' },
+  { id: 'level4', label: 'Elevator to L4 (REEFSCAPE)' },
+  { id: 'reefScore', label: 'Let go of coral or algae (REEFSCAPE, in place of Shoot)' },
+  { id: 'reefScore2', label: 'Let go of coral or algae, second key (REEFSCAPE)' },
+  { id: 'reefClimb', label: 'Climb a cage: hold to go up, hold again to come down (REEFSCAPE, in place of Climb)' },
   { id: 'fieldCentric', label: 'Switch control mode' },
   { id: 'camera', label: 'Switch camera' },
   { id: 'reset', label: 'Reset the field' },
@@ -160,6 +178,17 @@ export const DEFAULT_SETTINGS: Settings = {
     climb: 'KeyK',
     powerUp: 'KeyG',
     humanDrop: 'KeyH',
+    // Q and E are also outtake and the hopper key: REEFSCAPE robots have neither.
+    alignLeft: 'KeyQ',
+    alignRight: 'KeyE',
+    level1: 'KeyU',
+    level2: 'KeyI',
+    level3: 'KeyO',
+    level4: 'KeyP',
+    // REEFSCAPE lets go of pieces with K or Space, and climbs with V.
+    reefScore: 'KeyK',
+    reefScore2: 'Space',
+    reefClimb: 'KeyV',
     fieldCentric: 'KeyF',
     camera: 'KeyC',
     reset: 'KeyR',
@@ -184,6 +213,15 @@ export const DEFAULT_SETTINGS: Settings = {
     climb: 12,
     powerUp: 13,
     humanDrop: 14,
+    alignLeft: -1,
+    alignRight: -1,
+    level1: -1,
+    level2: -1,
+    level3: -1,
+    level4: -1,
+    reefScore: 7,
+    reefScore2: -1,
+    reefClimb: 12,
     fieldCentric: 4,
     camera: 5,
     reset: 3,

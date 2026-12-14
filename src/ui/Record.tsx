@@ -4,7 +4,7 @@ import { accountsAvailable, fetchPlayer, rename } from '../account/account';
 import { topRobots, type PlayerStats } from '../stats';
 import { useGame } from './store';
 import { findReward } from '../pass/pass';
-import { fetchStandings, type Standing } from '../account/leaderboard';
+import { fetchStandings, gameTitle, type Standing } from '../account/leaderboard';
 import { findRobot } from '../robots';
 import { BadgeMark } from './BadgeMark';
 import { CosmeticsSections } from './Cosmetics';
@@ -200,9 +200,9 @@ function Rankings({ accountId }: { accountId: string | undefined }) {
       {standings?.length === 0 && <p className="hint">Not in a top 20 this season yet.</p>}
       <ol className="robot-ranks">
         {best.map((standing) => (
-          <li key={standing.robotId ?? 'overall'}>
+          <li key={`${standing.gameId} ${standing.robotId ?? 'overall'}`}>
             <span>
-              <strong>#{standing.place}</strong> {standing.robotId ? findRobot(standing.robotId).name : 'Season Overall'}
+              <strong>#{standing.place}</strong> {standing.robotId ? findRobot(standing.robotId).name : `${gameTitle(standing.gameId)} Season Overall`}
             </span>
             <span className="muted">{standing.score}</span>
           </li>

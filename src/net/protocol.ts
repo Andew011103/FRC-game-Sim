@@ -1,9 +1,9 @@
-import { configuredGame } from '../games';
+import { GAMES, configuredGame } from '../games';
 import { robotStart } from '../games/start';
 import { dressRobot } from '../pass/pass';
 import type { Alliance } from '../games/types';
 import { NEUTRAL_INPUT, type DriverInput } from '../input/types';
-import { OFFICIAL_ROBOTS } from '../robots';
+import { OFFICIAL_ROBOTS, robotsForGame } from '../robots';
 import { sanitizeRobot } from '../robots/custom';
 import { asOfficialSkin } from '../robots/cosmetic';
 import type { RobotDefinition } from '../robots/types';
@@ -21,7 +21,7 @@ import type { MatchState } from './snapshot';
 // code and everyone else reconnects to them.
 
 /** Raised whenever the messages change, so mismatched versions refuse each other. */
-export const PROTOCOL = 7;
+export const PROTOCOL = 8;
 export const MAX_PER_ALLIANCE = 3;
 /** Robots on the field at once: three a side. */
 export const MAX_PLAYERS = MAX_PER_ALLIANCE * 2;
@@ -60,6 +60,8 @@ export interface Pose {
 export type RobotRights = 'host' | 'captain' | 'everyone';
 
 export interface RoomSettings {
+  /** The game the room plays. It follows the host's choice of game, and every player in the room plays it too. */
+  gameId: string;
   robotRights: RobotRights;
   /** Whether the room shows in the list of open matches. */
   listed: boolean;
@@ -73,11 +75,28 @@ export interface RoomSettings {
   customRobots: boolean;
 }
 
-export const DEFAULT_ROOM_SETTINGS: RoomSettings = { robotRights: 'everyone', listed: true, mode: 'match', powerUps: true, customRobots: false };
+export const DEFAULT_ROOM_SETTINGS: RoomSettings = {
+  gameId: 'rebuilt-2026',
+  robotRights: 'everyone',
+  listed: true,
+  mode: 'match',
+  powerUps: true,
+  customRobots: false,
+};
 
-/** Whether a robot may drive in a room with these settings. */
-export const robotAllowed = (robot: RobotDefinition, settings: Pick<RoomSettings, 'customRobots'>): boolean =>
-  settings.customRobots || robot.official;
+/** A game id from another player: one of this game's own, or else the usual one. */
+export const cleanGameId = (value: unknown): string =>
+  GAMES.some((game) => game.id === value) ? (value as string) : DEFAULT_ROOM_SETTINGS.gameId;
+
+/** Whether a robot was built for a game. The practice field takes any robot. */
+export const robotForGame = (robot: RobotDefinition, gameId: string): boolean => robotsForGame([robot], gameId).length > 0;
+
+/** The robot a player is given when theirs is not for the room's game: the game's first official robot. */
+export const firstRobotFor = (gameId: string): RobotDefinition | undefined => robotsForGame(OFFICIAL_ROBOTS, gameId)[0];
+
+/** Whether a robot may drive in a room with these settings: built for its game, and official unless the room allows custom robots. */
+export const robotAllowed = (robot: RobotDefinition, settings: { customRobots: boolean; gameId?: string }): boolean =>
+  (settings.customRobots || robot.official) && (settings.gameId === undefined || robotForGame(robot, settings.gameId));
 
 /** Whether one player may change another's robot under the room's rule. The host always may. */
 export function mayChangeRobot(
@@ -291,25 +310,33 @@ export function setupFromWire(value: unknown): MatchSetup | null {
 }
 
 const BUTTONS: (keyof DriverInput)[] = ['intake', 'outtake', 'shoot', 'deploy', 'block', 'climbUp', 'climbDown', 'powerUp'];
+/** REEFSCAPE's buttons, in a byte of their own: lining up on a branch, and the elevator's levels. */
+const MORE_BUTTONS: (keyof DriverInput)[] = ['alignLeft', 'alignRight', 'level1', 'level2', 'level3', 'level4'];
 const STICKS = ['driveX', 'driveY', 'turn'] as const;
+/** The sticks, a byte of buttons, the driver's choices, and a second byte of buttons. */
+const INPUT_BYTES = 6;
 
 export function encodeInput(input: DriverInput, prefs: DriverPrefs = DEFAULT_PREFS): ArrayBuffer {
-  const bytes = new Int8Array(5);
+  const bytes = new Int8Array(INPUT_BYTES);
   bytes[4] = (prefs.fieldCentric ? 1 : 0) | (prefs.autoAim ? 2 : 0);
   STICKS.forEach((stick, i) => (bytes[i] = Math.round(Math.min(1, Math.max(-1, input[stick])) * 127)));
   BUTTONS.forEach((button, i) => {
     if (input[button]) bytes[3] |= 1 << i;
   });
+  MORE_BUTTONS.forEach((button, i) => {
+    if (input[button]) bytes[5] |= 1 << i;
+  });
   return bytes.buffer;
 }
 
 export function decodeInput(buffer: ArrayBuffer): { input: DriverInput; prefs: DriverPrefs } {
-  if (buffer.byteLength !== 5) return { input: NEUTRAL_INPUT, prefs: DEFAULT_PREFS };
+  if (buffer.byteLength !== INPUT_BYTES) return { input: NEUTRAL_INPUT, prefs: DEFAULT_PREFS };
   const bytes = new Int8Array(buffer);
   const input: DriverInput = { ...NEUTRAL_INPUT };
   // -128 is not a stick position this game sends; clamp it like any other out-of-range value.
   STICKS.forEach((stick, i) => (input[stick] = Math.max(-127, bytes[i]) / 127));
   BUTTONS.forEach((button, i) => ((input[button] as boolean) = (bytes[3] & (1 << i)) !== 0));
+  MORE_BUTTONS.forEach((button, i) => ((input[button] as boolean) = (bytes[5] & (1 << i)) !== 0));
   return { input, prefs: { fieldCentric: (bytes[4] & 1) !== 0, autoAim: (bytes[4] & 2) !== 0 } };
 }
 

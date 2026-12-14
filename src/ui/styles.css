@@ -709,6 +709,11 @@ kbd {
   border-radius: 12px;
 }
 
+/* A robot with an elevator stands tall when it is raised. */
+.robot-preview.tall {
+  aspect-ratio: 3 / 4;
+}
+
 @media (max-width: 760px) {
   .builder {
     display: flex;
@@ -866,6 +871,90 @@ option {
   justify-content: start;
 }
 
+/* A list of points: the label, then a row per point, then a button to add one. */
+.points-field {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.point-row {
+  display: grid;
+  grid-template-columns: 16px repeat(5, minmax(0, 1fr)) 30px;
+  align-items: center;
+  gap: 6px;
+}
+
+.point-row .number-box {
+  grid-template-columns: minmax(0, 1fr) 0;
+  gap: 0;
+}
+
+.point-row button.small {
+  padding: 3px 0;
+}
+
+.point-head {
+  font-size: 11px;
+  text-align: right;
+}
+
+.point-index {
+  font-size: 11px;
+  text-align: center;
+}
+
+.point-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* An LED strip's conditions: the name, its color, its pattern, an accent color, and a remove button. */
+.point-row.condition-row {
+  grid-template-columns: minmax(0, 1.2fr) 42px minmax(0, 1.8fr) 42px 30px;
+}
+
+.point-row.condition-row.colors-only {
+  grid-template-columns: minmax(0, 1.2fr) 42px minmax(0, 1.8fr) 42px;
+}
+
+.point-head.condition-row {
+  text-align: left;
+}
+
+.condition-row .condition-name {
+  overflow: hidden;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.condition-row input[type='color'] {
+  width: 42px;
+  height: 26px;
+  padding: 1px;
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.condition-row .dropdown {
+  min-width: 0;
+}
+
+.point-foot .dropdown {
+  flex: none;
+  width: 190px;
+}
+
+.point-foot .hint {
+  flex: 1;
+  margin: 0;
+  font-size: 11px;
+}
+
 .field input[type='range'] {
   width: 100%;
   accent-color: var(--accent);
@@ -903,14 +992,38 @@ option {
   border-radius: 6px;
 }
 
-.shape {
+/* A subsystem's settings in categories, each folding away under its name. */
+.sections {
+  display: grid;
+  gap: 6px;
   margin-top: 8px;
 }
 
-.shape summary {
-  font-size: 12px;
-  color: var(--muted);
+.section {
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+.section > summary {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
   cursor: pointer;
+}
+
+.section > .fields {
+  margin-top: 6px;
+}
+
+/* Numbers that go together, such as a position's x, y and z: boxes in a line after their name. */
+.row-boxes {
+  grid-column: 2 / -1;
+  display: grid;
+  gap: 6px;
+}
+
+.number-box.bare {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .field select {
@@ -940,7 +1053,47 @@ option {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
   font-weight: 600;
+}
+
+/* The fold arrow, the part's job and its nickname; the buttons drop below them when the card is narrow. */
+.subsystem-title {
+  display: flex;
+  flex: 1 1 260px;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.subsystem-head .subsystem-actions {
+  margin-left: auto;
+}
+
+.subsystem-head + * {
+  margin-top: 8px;
+}
+
+button.fold {
+  flex: none;
+  width: 28px;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.subsystem-head .nickname {
+  flex: 1;
+  min-width: 90px;
+  max-width: 220px;
+  padding: 5px 9px;
+  font: inherit;
+  font-weight: 400;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 7px;
 }
 
 .custom-tag {
@@ -1076,6 +1229,77 @@ option {
   opacity: 0.6;
 }
 
+.game-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 16px;
+  width: min(1240px, 100%);
+  margin: 0 auto;
+}
+.game-card {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  min-width: 0;
+  padding: 20px;
+  text-align: left;
+  font: inherit;
+  color: var(--text);
+  cursor: pointer;
+}
+.game-card:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+.game-card.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent) inset;
+}
+.game-card.upcoming {
+  cursor: default;
+  opacity: 0.6;
+}
+.game-card-pieces {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 18px;
+  width: 100%;
+  height: 210px;
+  margin-bottom: 8px;
+  border-radius: 10px;
+  background: var(--raised);
+}
+/* As big as fits beside the others: a narrow card draws them smaller. */
+.game-piece-drawing {
+  flex: 0 1 140px;
+  min-width: 0;
+  height: 140px;
+}
+.game-card-name {
+  font-size: 26px;
+  font-weight: 700;
+}
+.game-card-year {
+  font-size: 15px;
+}
+.game-card-tag {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 999px;
+  color: var(--bg);
+  background: var(--accent);
+}
+.game-card.upcoming .game-card-tag {
+  color: var(--text);
+  background: var(--border);
+}
 .home-button .note {
   font-size: 12px;
   font-weight: 400;
@@ -1379,6 +1603,46 @@ option {
 .field-map .element.blue {
   fill: #3b82f6;
   stroke: #3b82f6;
+}
+
+/* A game's own plain picture of the field, in the same colors. */
+.field-map .map-frame {
+  fill: rgba(255, 255, 255, 0.03);
+  stroke: var(--border);
+  stroke-width: 0.03;
+}
+
+.field-map .map-outline {
+  fill: none;
+  stroke-width: 0.03;
+  stroke-dasharray: 0.14 0.09;
+  stroke-opacity: 0.7;
+}
+
+.field-map .map-line {
+  stroke-width: 0.04;
+  stroke-opacity: 0.8;
+}
+
+.field-map .map-station {
+  stroke-width: 0.1;
+  stroke-linecap: round;
+}
+
+.field-map :is(.map-outline, .map-line, .map-station).red {
+  stroke: #ef4444;
+}
+
+.field-map :is(.map-outline, .map-line, .map-station).blue {
+  stroke: #3b82f6;
+}
+
+.field-map .map-dot.red {
+  fill: #ef4444;
+}
+
+.field-map .map-dot.blue {
+  fill: #3b82f6;
 }
 
 .field-map .robot {
@@ -3189,4 +3453,16 @@ option {
 .cosmetics-grid {
   flex-wrap: wrap;
   overflow-x: visible;
+}
+/* Text for screen readers only. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }

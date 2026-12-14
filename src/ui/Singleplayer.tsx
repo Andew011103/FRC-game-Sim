@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import type { RobotWindow } from '../game';
-import { configuredGame } from '../games';
+import { configuredGame, matchLength } from '../games';
 import type { Alliance } from '../games/types';
 import { findRobot } from '../robots';
 import { applySkin, wornSkin } from '../pass/pass';
@@ -79,7 +79,7 @@ export function Singleplayer({ onStart, onWindows }: Props) {
       </div>
 
       <footer className="screen-foot">
-        <span className="muted">{mode === 'match' ? 'Timed match, 2:40' : 'Free practice, no clock'}</span>
+        <span className="muted">{mode === 'match' ? `Timed match, ${matchLength(gameId)}` : 'Free practice, no clock'}</span>
         <button className="secondary" onClick={() => setScreen('robots')}>
           Change robot
         </button>

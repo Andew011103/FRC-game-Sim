@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { accountsAvailable, fetchRooms, signOut, type OpenRoom } from '../account/account';
-import { configuredGame } from '../games';
+import { GAMES, configuredGame, findGame, matchLength } from '../games';
 import { robotStart } from '../games/start';
 import type { Alliance } from '../games/types';
 import { CODE_LENGTH, cleanCode } from '../net/peer';
-import { CHAT_LENGTH, MAX_IN_ROOM, MAX_PER_ALLIANCE, mayChangeRobot, robotAllowed, type RobotRights, type Seat } from '../net/protocol';
+import { CHAT_LENGTH, MAX_IN_ROOM, MAX_PER_ALLIANCE, mayChangeRobot, robotAllowed, robotForGame, type RobotRights, type Seat } from '../net/protocol';
 import { asOfficialSkin } from '../robots/cosmetic';
 import { multiplayer } from '../net/room';
-import { OFFICIAL_ROBOTS } from '../robots';
+import { OFFICIAL_ROBOTS, robotsForGame } from '../robots';
 import { epaOf } from '../robots/epa';
 import type { RobotDefinition } from '../robots/types';
 import { EpaTag } from './Epa';
@@ -27,6 +27,8 @@ const RIGHTS: { id: RobotRights; label: string }[] = [
 ];
 /** How often the list of open matches is read again. */
 const ROOMS_REFRESH_SECONDS = 10;
+
+const titleOf = (gameId: string): string => findGame(gameId).title ?? findGame(gameId).name;
 
 /** Hosting or joining a match with other players, and the room everyone waits in before it starts. */
 export function Multiplayer() {
@@ -277,7 +279,8 @@ function Room({ room }: { room: RoomView }) {
       <footer className="screen-foot">
         <span className="muted">
           {seated} of 6 driving{spectators.length > 0 ? `, ${spectators.length} watching` : ''} ({room.players.length} of {MAX_IN_ROOM} in the
-          room). {room.settings.mode === 'match' ? 'Timed match, 2:40.' : 'Free practice, no clock.'}
+          room). {titleOf(room.settings.gameId)}:{' '}
+          {room.settings.mode === 'match' ? `timed match, ${matchLength(room.settings.gameId)}.` : 'free practice, no clock.'}
         </span>
         {room.playing && room.hasMatch && (
           <button className="primary" onClick={() => setScreen('playing')}>
@@ -370,12 +373,13 @@ function PlayerChip({ room, player }: { room: RoomView; player: RoomPlayerView }
   const canPick = mayChangeRobot(room, room.myId, player.id);
 
   // Official robots strongest first, then this player's own robots when picking for themselves.
+  const game = room.settings.gameId;
   const choices = useMemo(() => {
-    const official = [...OFFICIAL_ROBOTS].sort((a, b) => (epaOf(b) ?? -1) - (epaOf(a) ?? -1) || a.name.localeCompare(b.name));
-    const list: RobotDefinition[] = [...official, ...(mine ? customRobots : [])];
+    const official = robotsForGame(OFFICIAL_ROBOTS, game).sort((a, b) => (epaOf(b) ?? -1) - (epaOf(a) ?? -1) || a.name.localeCompare(b.name));
+    const list: RobotDefinition[] = [...official, ...(mine ? robotsForGame(customRobots, game) : [])];
     if (!list.some((robot) => robot.id === player.robot.id)) list.push(player.robot);
     return list;
-  }, [customRobots, mine, player.robot]);
+  }, [customRobots, game, mine, player.robot]);
 
   const pick = (id: string) => {
     const robot = choices.find((choice) => choice.id === id);
@@ -421,7 +425,10 @@ function PlayerChip({ room, player }: { room: RoomView; player: RoomPlayerView }
         )}
         {player.robot.customSkin && <span className="custom-tag" title="An official robot in this player's own looks">Custom skin</span>}
         {!robotAllowed(player.robot, room.settings) && (
-          <span className="custom-tag barred" title="This room only allows official robots">
+          <span
+            className="custom-tag barred"
+            title={robotForGame(player.robot, game) ? 'This room only allows official robots' : `This robot is not built for ${titleOf(game)}`}
+          >
             Not allowed
           </span>
         )}
@@ -449,6 +456,20 @@ function RoomSettingsCard({ room }: { room: RoomView }) {
   return (
     <section className="card room-settings">
       <h2>Room settings</h2>
+      {/* The room plays the host's game: changing it here changes it for the host too, and for everyone in the room. */}
+      <div className="toggle-pair" role="group" aria-label="Game">
+        {GAMES.map((game) => (
+          <button
+            key={game.id}
+            className={room.settings.gameId === game.id ? 'selected' : ''}
+            disabled={room.playing}
+            title={room.playing ? 'The game changes once the match being played is over.' : undefined}
+            onClick={() => useGame.getState().setGameId(game.id)}
+          >
+            {titleOf(game.id)}
+          </button>
+        ))}
+      </div>
       <div className="stepper" role="group" aria-label="Who picks robots">
         <span className="stepper-label">Robots</span>
         <button aria-label="Previous choice" onClick={() => step(-1)}>
@@ -537,7 +558,7 @@ function Chat({ room }: { room: RoomView }) {
 
 /** Where each robot starts. Players place their own; the host can place anyone's. */
 function StartPositions({ room }: { room: RoomView }) {
-  const gameId = useGame((state) => state.gameId);
+  const gameId = room.settings.gameId;
   const game = useMemo(() => configuredGame(gameId), [gameId]);
   const isHost = room.role === 'host';
   const seated = room.players.filter((player): player is RoomPlayerView & { seat: Seat } => player.seat !== null);

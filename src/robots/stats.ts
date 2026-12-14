@@ -2,7 +2,11 @@ import { SUBSYSTEM_SPECS } from '../sim/subsystems';
 import { resolveSettings, turnedHalfHeight, type Turn } from '../sim/subsystems/types';
 import { frameTop, outlineOf } from './chassis';
 import { averageRate } from '../sim/subsystems/shooter';
+import { cageClimbTime } from '../sim/subsystems/climber';
+import { coralIndexTime, type ManipulatorSettings } from '../sim/subsystems/manipulator';
+import { v3 } from '../sim/math';
 import { isDecoration } from './spec';
+import { gameOfRobot } from './index';
 import type { RobotDefinition } from './types';
 
 // Figures worked out from a robot's data alone, for the robot selector and
@@ -95,6 +99,12 @@ export const STAT_SCALES = {
   fireRate: { least: 0.5, most: 32, bend: Math.log(0.75) / Math.log(17.5 / 31.5) },
   intakeRate: { least: 0.5, most: 50, bend: 0.6 },
   capacity: { least: 1, most: 130, bend: Math.log(0.75) / Math.log(69 / 129) },
+  // Times: the shorter, the fuller the bar. The bends put a 0.5 s coral indexing time and a 0.6 s lift to L4 at three quarters, and a 3 s climb at 60%.
+  indexTime: { least: 0.1, most: 3, bend: Math.log(0.25) / Math.log(0.4 / 2.9) },
+  liftTime: { least: 0.1, most: 3, bend: Math.log(0.25) / Math.log(0.5 / 2.9) },
+  climbTime: { least: 0.25, most: 12, bend: Math.log(0.4) / Math.log(2.75 / 11.75) },
+  // The bend puts a 4 m algae shot at half.
+  algaeRange: { least: 0.5, most: 9, bend: Math.log(0.5) / Math.log(3.5 / 8.5) },
 } as const;
 
 const scaled = (value: number, scale: keyof typeof STAT_SCALES) => {
@@ -102,9 +112,63 @@ const scaled = (value: number, scale: keyof typeof STAT_SCALES) => {
   return scaleFraction(value, least, most, bend);
 };
 
-/** The figures shown as bars when choosing a robot. */
+/** How full a time's bar is: full for the quickest, empty for the slowest. */
+const quick = (seconds: number, scale: keyof typeof STAT_SCALES) => 1 - scaled(seconds, scale);
+
+/** A figure for something the robot does not have: no bar, and the text given. */
+const none = (label: string, text = 'None'): Stat => ({ label, text, fraction: 0, applies: false });
+
+/** How fast the robot drives, and how heavy it is: shown for every game. */
+function driveStats(def: RobotDefinition): Stat[] {
+  const { maxSpeed, maxAccel } = def.drivetrain;
+  const { mass } = def.chassis;
+  return [
+    { label: 'Speed', text: `${maxSpeed.toFixed(1)} m/s`, fraction: scaled(maxSpeed, 'speed'), applies: true },
+    { label: 'Acceleration', text: `${maxAccel.toFixed(1)} m/s²`, fraction: scaled(maxAccel, 'acceleration'), applies: true },
+    { label: 'Weight', text: `${mass.toFixed(0)} kg`, fraction: scaled(mass, 'weight'), applies: true },
+  ];
+}
+
+/**
+ * REEFSCAPE's figures: besides driving, how long a coral takes from the
+ * intake to the end effector, the elevator takes from stowed to L4, and a
+ * climb takes, on a deep cage if it can climb one, or else a shallow one.
+ */
+function reefscapeStats(def: RobotDefinition, parts: Parts): Stat[] {
+  const effector = parts.find((part) => part.type === 'manipulator') as ManipulatorSettings | undefined;
+  const intake = parts.find((part) => part.type === 'intake');
+  const climber = parts.find((part) => part.type === 'climber');
+  // A coral comes in through an intake, from its middle.
+  const mouth = intake ? v3(num(intake.x), num(intake.bottom) + num(intake.sizeY) / 2, num(intake.z)) : null;
+  const indexing = effector?.coral && mouth ? coralIndexTime(effector, mouth) : null;
+  const lift = effector?.levelL4 ? effector.liftTime : null;
+  const range = effector?.algae && effector.algaeEffector === 'shoot' ? effector.algaeRange : null;
+  const climb = climber ? cageClimbTime({ climbTime: num(climber.climbTime), speed: num(climber.speed) }) : null;
+  return [
+    ...driveStats(def),
+    indexing !== null
+      ? { label: 'Indexing time', text: `${indexing.toFixed(2)} s`, fraction: quick(indexing, 'indexTime'), applies: true }
+      : none('Indexing time'),
+    lift !== null ? { label: 'Stowed to L4', text: `${lift.toFixed(2)} s`, fraction: quick(lift, 'liftTime'), applies: true } : none('Stowed to L4', 'No L4'),
+    // How far from the net an algae shooter shoots; placers lift algae over it instead.
+    range !== null
+      ? { label: 'Algae range', text: `${range.toFixed(1)} m`, fraction: scaled(range, 'algaeRange'), applies: true }
+      : none('Algae range', 'No shooter'),
+    climb !== null
+      ? {
+          label: 'Climb time',
+          text: `${climber!.cages === 'shallow' ? 'Shallow' : 'Deep'}, ${climb.toFixed(1)} s`,
+          fraction: quick(climb, 'climbTime'),
+          applies: true,
+        }
+      : none('Climb time', 'No Climb'),
+  ];
+}
+
+/** The figures shown as bars when choosing a robot, for the game it was built for. */
 export function robotStats(def: RobotDefinition): Stat[] {
   const parts = resolvedParts(def);
+  if (gameOfRobot(def) === 'reefscape-2025') return reefscapeStats(def, parts);
   const shooters = parts.filter((part) => part.type === 'shooter');
   const intakes = parts.filter((part) => part.type === 'intake');
   const hoppers = parts.filter((part) => part.type === 'hopper');
@@ -131,16 +195,10 @@ export function robotStats(def: RobotDefinition): Stat[] {
   const spread = shooters.length > 0 ? Math.min(...shooters.map((part) => num(part.spread))) : 15;
   const accuracy = shooters.length > 0 ? 1 - spread / 15 : 0;
   const onTheMove = shooters.length > 0 ? Math.max(...shooters.map((part) => num(part.moveAccuracy))) / 100 : 0;
-  const { maxSpeed, maxAccel } = def.drivetrain;
-  const { mass } = def.chassis;
   const shoots = shooters.length > 0;
-  /** A figure for something the robot does not have: no bar and no number. */
-  const none = (label: string): Stat => ({ label, text: 'None', fraction: 0, applies: false });
 
   return [
-    { label: 'Speed', text: `${maxSpeed.toFixed(1)} m/s`, fraction: scaled(maxSpeed, 'speed'), applies: true },
-    { label: 'Acceleration', text: `${maxAccel.toFixed(1)} m/s²`, fraction: scaled(maxAccel, 'acceleration'), applies: true },
-    { label: 'Weight', text: `${mass.toFixed(0)} kg`, fraction: scaled(mass, 'weight'), applies: true },
+    ...driveStats(def),
     shoots ? { label: 'Fire rate', text: `${fireRate.toFixed(1)} per s`, fraction: scaled(fireRate, 'fireRate'), applies: true } : none('Fire rate'),
     intakes.length > 0
       ? { label: 'Intake rate', text: `${intakeRate.toFixed(1)} per s`, fraction: scaled(intakeRate, 'intakeRate'), applies: true }
@@ -173,7 +231,10 @@ export function robotTags(def: RobotDefinition, lowBarClearance: number): string
   if (expanding.some((part) => part.extensionType !== 'net')) tags.push('Expanding hopper');
   if (of('hopper').some((part) => part.openTop === true)) tags.push('Open top');
   const shooters = of('shooter');
-  if (shooters.length === 0) tags.push('No shooter');
+  if (gameOfRobot(def) === 'reefscape-2025') {
+    // Hardly any REEFSCAPE robot shoots, so the ones that do are marked: a shooter, or an end effector that shoots algae.
+    if (shooters.length > 0 || of('manipulator').some((part) => part.algae === true && part.algaeEffector === 'shoot')) tags.push('Shoots Algae');
+  } else if (shooters.length === 0) tags.push('No shooter');
   else if (shooters.every((part) => part.canPass === false)) tags.push('No passing');
   const turrets = shooters.filter((part) => part.turret === true);
   const ranges = turrets.map((part) => (typeof part.turretRange === 'number' ? part.turretRange : 360));

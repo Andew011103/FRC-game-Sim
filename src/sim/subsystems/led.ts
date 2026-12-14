@@ -1,12 +1,13 @@
 import { frameTop, outlineOf } from '../../robots/chassis';
-import type { SubsystemDef } from '../../robots/types';
+import type { RobotDefinition, SubsystemDef } from '../../robots/types';
 import { v3 } from '../math';
 import {
   resolveSettings,
   shapeCenter,
+  inSection,
   shapeFields,
-  turnFields,
   turnPoint,
+  type ConditionRow,
   type FieldSpec,
   type Turn,
   type PartView,
@@ -17,16 +18,54 @@ import {
   type SubsystemSpec,
 } from './types';
 
-/** What the robot is doing, as the lights show it. Earlier states win when several apply. */
-export const LED_STATES = [
-  { key: 'climbing', label: 'Climbing' },
-  { key: 'blocking', label: 'Shot blocker up' },
-  { key: 'passing', label: 'Passing' },
-  { key: 'moving', label: 'Shooting on the move' },
-  { key: 'shooting', label: 'Shooting' },
-  { key: 'idle', label: 'Idle' },
+/**
+ * What the lights can show a color for, besides idling: first what the robot
+ * is doing, then the time in the match. Earlier ones win when several apply,
+ * so the match-time ones only show when the robot is doing none of the others.
+ */
+export const LED_CONDITIONS = [
+  { value: 'climbing', label: 'Climbing' },
+  { value: 'blocking', label: 'Shot blocker up' },
+  { value: 'passing', label: 'Passing' },
+  { value: 'moving', label: 'Shooting on the move' },
+  { value: 'shooting', label: 'Shooting' },
+  { value: 'intaking', label: 'Intaking' },
+  { value: 'holdingAlgae', label: 'Holding algae' },
+  { value: 'holdingCoral', label: 'Holding coral' },
+  { value: 'auto', label: 'During auto' },
+  { value: 'endgame', label: 'During endgame' },
+  { value: 'inactive', label: 'During inactive (its hub is off)' },
 ] as const;
-export type LedState = (typeof LED_STATES)[number]['key'];
+export type LedCondition = (typeof LED_CONDITIONS)[number]['value'];
+
+/**
+ * The conditions a robot's lights can use: those its mechanisms can bring
+ * about, and those of the game it is built for. The match-time ones only
+ * come in a timed match.
+ */
+export function ledConditionsFor(robot: Pick<RobotDefinition, 'game' | 'subsystems'>): Set<LedCondition> {
+  const parts = robot.subsystems;
+  const has = (type: string) => parts.some((part) => part.type === type);
+  const game = robot.game ?? 'rebuilt-2026';
+  const manipulators = parts.filter((part) => part.type === 'manipulator');
+  const uses: Record<LedCondition, boolean> = {
+    climbing: has('climber'),
+    blocking: has('blocker'),
+    passing: parts.some((part) => part.type === 'shooter' && part.canPass !== false),
+    moving: has('shooter'),
+    shooting: has('shooter'),
+    intaking: has('intake') || manipulators.length > 0,
+    holdingAlgae: game === 'reefscape-2025' && manipulators.some((part) => part.algae !== false),
+    holdingCoral: game === 'reefscape-2025' && manipulators.some((part) => part.coral !== false),
+    auto: true,
+    endgame: true,
+    inactive: game === 'rebuilt-2026',
+  };
+  return new Set(LED_CONDITIONS.map(({ value }) => value).filter((value) => uses[value]));
+}
+
+/** Patterns that use the accent color: for what moves, or the second color. */
+export const ACCENT_PATTERNS = ['chase', 'bounce', 'police'];
 
 /**
  * How the lights show a color. The free ones come with every robot; the rest
@@ -53,7 +92,14 @@ const DARK = '#111111';
 const SEGMENT_LENGTH = 0.04;
 const MAX_SEGMENTS = 16;
 
-type LedSettings = Shape & Turn & Record<`${LedState}Color` | `${LedState}Accent` | `${LedState}Pattern`, string>;
+type LedSettings = Shape &
+  Turn & {
+    idleColor: string;
+    idlePattern: string;
+    idleAccent: string;
+    /** The conditions added, in the order they win: each with the color and pattern shown while it applies. */
+    conditions: (ConditionRow & { when: LedCondition })[];
+  };
 
 /** A color as red, green and blue from 0 to 1, and back. */
 const channels = (hex: string): number[] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
@@ -124,21 +170,28 @@ export function patternColor(pattern: string, color: string, time: number, accen
   }
 }
 
+/** What the strip shows: idling, or one of the conditions added. */
+type Shown = LedCondition | 'idle';
+
 /**
- * A strip of lights, lit in segments. It shows a color and a pattern for
- * each thing the robot can be doing: idling, shooting, shooting on the move,
- * passing, climbing or blocking shots.
+ * A strip of lights, lit in segments. It shows a color and a pattern while
+ * idling, and another for each condition added, such as shooting, holding a
+ * piece or the end game.
  */
 class Led implements Subsystem {
   readonly type = 'led';
   readonly parts: PartView[];
-  private state: LedState = 'idle';
+  private state: Shown = 'idle';
   private time = 0;
+  /** The conditions added that this robot and its game can bring about, in the order they win. */
+  private readonly conditions: LedSettings['conditions'];
 
   constructor(
     private readonly settings: LedSettings,
     env: SubsystemEnv,
   ) {
+    const usable = ledConditionsFor(env.robot.def);
+    this.conditions = settings.conditions.filter((row) => usable.has(row.when));
     // The strip is cut into segments along its longer side, and the whole strip turned as set.
     const center = shapeCenter(settings, env.robot);
     const RAD = Math.PI / 180;
@@ -162,34 +215,22 @@ class Led implements Subsystem {
     });
   }
 
-  step({ robot, dt }: SubsystemContext): void {
-    const others = robot.subsystems;
-    const shooting = others.some((subsystem) => subsystem.shooting);
-    const state: LedState = robot.climbing
-      ? 'climbing'
-      : others.some((subsystem) => subsystem.type === 'blocker' && subsystem.deployed)
-        ? 'blocking'
-        : shooting && others.some((subsystem) => subsystem.passing)
-          ? 'passing'
-          : shooting && robot.speed() > 0.5
-            ? 'moving'
-            : shooting
-              ? 'shooting'
-              : 'idle';
+  step(ctx: SubsystemContext): void {
+    // The first condition added that applies right now, in the order they win.
+    const state = this.conditions.find((row) => applies(row.when, ctx))?.when ?? 'idle';
     // Each state's pattern starts from its beginning.
     if (state !== this.state) {
       this.state = state;
       this.time = 0;
     }
-    this.time += dt;
+    this.time += ctx.dt;
     this.show();
   }
 
   private show(): void {
     const s = this.settings;
-    const pattern = s[`${this.state}Pattern`];
-    const color = s[`${this.state}Color`];
-    const accent = s[`${this.state}Accent`];
+    const row = this.conditions.find((condition) => condition.when === this.state);
+    const { color, pattern, accent } = row ?? { color: s.idleColor, pattern: s.idlePattern, accent: s.idleAccent };
     this.parts.forEach((part, i) => (part.color = patternColor(pattern, color, this.time, accent, i, this.parts.length)));
   }
 
@@ -200,35 +241,106 @@ class Led implements Subsystem {
   }
 }
 
-const DEFAULTS: Record<LedState, [string, string, string]> = {
-  idle: ['#2563eb', '#ffffff', 'pulse'],
-  shooting: ['#22c55e', '#ffffff', 'solid'],
-  moving: ['#a3e635', '#ffffff', 'flash'],
-  passing: ['#f59e0b', '#ffffff', 'flash'],
-  climbing: ['#a855f7', '#ffffff', 'pulse'],
-  blocking: ['#ef4444', '#ffffff', 'flash'],
+/** Whether a condition applies to a robot right now. */
+function applies(condition: LedCondition, { sim, robot, input }: SubsystemContext): boolean {
+  const others = robot.subsystems;
+  const shooting = others.some((subsystem) => subsystem.shooting);
+  const match = sim.match;
+  const timed = match !== null && match.mode === 'match' && !match.finished;
+  const holding = (shape: 'ball' | 'tube') => robot.held.some((piece) => sim.pieces.shapes[piece] === shape);
+  switch (condition) {
+    case 'climbing':
+      return robot.climbing;
+    case 'blocking':
+      return others.some((subsystem) => subsystem.type === 'blocker' && subsystem.deployed);
+    case 'passing':
+      return shooting && others.some((subsystem) => subsystem.passing);
+    case 'moving':
+      return shooting && robot.speed() > 0.5;
+    case 'shooting':
+      return shooting;
+    case 'intaking':
+      return input.intake;
+    case 'holdingAlgae':
+      return holding('ball');
+    case 'holdingCoral':
+      return holding('tube');
+    case 'auto':
+    case 'endgame':
+      return timed && match.phase.id === condition;
+    case 'inactive':
+      return timed && sim.rules !== null && !sim.rules.status(sim, robot.alliance).goalActive;
+  }
+}
+
+/** The color, pattern and accent color a condition starts with when added, and idling's. */
+export const LED_DEFAULTS: Record<Shown, { color: string; pattern: string; accent: string }> = {
+  idle: { color: '#2563eb', pattern: 'pulse', accent: '#ffffff' },
+  climbing: { color: '#a855f7', pattern: 'pulse', accent: '#ffffff' },
+  blocking: { color: '#ef4444', pattern: 'flash', accent: '#ffffff' },
+  passing: { color: '#f59e0b', pattern: 'flash', accent: '#ffffff' },
+  moving: { color: '#a3e635', pattern: 'flash', accent: '#ffffff' },
+  shooting: { color: '#22c55e', pattern: 'solid', accent: '#ffffff' },
+  intaking: { color: '#f97316', pattern: 'solid', accent: '#ffffff' },
+  holdingAlgae: { color: '#14b8a6', pattern: 'solid', accent: '#ffffff' },
+  holdingCoral: { color: '#f8fafc', pattern: 'solid', accent: '#ffffff' },
+  auto: { color: '#eab308', pattern: 'pulse', accent: '#ffffff' },
+  endgame: { color: '#ec4899', pattern: 'pulse', accent: '#ffffff' },
+  inactive: { color: '#64748b', pattern: 'solid', accent: '#ffffff' },
 };
 
-const stateFields: FieldSpec[] = [...LED_STATES]
-  .reverse()
-  .flatMap(({ key, label }) => [
-    { key: `${key}Color`, label: `${label}: color`, kind: 'color' as const, default: DEFAULTS[key][0] },
-    {
-      key: `${key}Pattern`,
-      label: `${label}: pattern`,
-      kind: 'choice' as const,
-      default: DEFAULTS[key][2],
-      options: LED_PATTERNS.map(({ value, label: name }) => ({ value, label: name })),
-    },
-    { key: `${key}Accent`, label: `${label}: accent color (chase, bounce, two-tone)`, kind: 'color' as const, default: DEFAULTS[key][1] },
-  ]);
+/** What strips saved before conditions were added one by one showed a color for, besides idling: always all of them. */
+const OLD_STATES = ['climbing', 'blocking', 'passing', 'moving', 'shooting'] as const;
+
+/**
+ * A strip saved before conditions were added one by one: its color for each
+ * thing the robot did, as conditions. Any it showed just as it idles are left
+ * out, as they changed nothing.
+ */
+function oldConditions(def: SubsystemDef): ConditionRow[] | null {
+  if (!OLD_STATES.some((state) => ['Color', 'Pattern', 'Accent'].some((part) => `${state}${part}` in def))) return null;
+  const look = (state: Shown) => {
+    const text = (part: 'Color' | 'Pattern' | 'Accent', fallback: string) => {
+      const value = def[`${state}${part}`];
+      return typeof value === 'string' ? value : fallback;
+    };
+    return { color: text('Color', LED_DEFAULTS[state].color), pattern: text('Pattern', LED_DEFAULTS[state].pattern), accent: text('Accent', LED_DEFAULTS[state].accent) };
+  };
+  const idle = look('idle');
+  return OLD_STATES.map((state) => ({ when: state, ...look(state) })).filter(
+    (row) => row.color !== idle.color || row.pattern !== idle.pattern || (ACCENT_PATTERNS.includes(row.pattern) && row.accent !== idle.accent),
+  );
+}
+
+const PATTERN_OPTIONS = LED_PATTERNS.map(({ value, label }) => ({ value, label }));
+
+const lightFields: FieldSpec[] = [
+  { key: 'idleColor', label: 'Idle color', kind: 'color', default: LED_DEFAULTS.idle.color },
+  { key: 'idlePattern', label: 'Idle pattern', kind: 'choice', default: LED_DEFAULTS.idle.pattern, options: PATTERN_OPTIONS },
+  {
+    key: 'idleAccent',
+    label: 'Idle accent color',
+    kind: 'color',
+    default: LED_DEFAULTS.idle.accent,
+    showWhenAny: { keys: ['idlePattern'], values: ACCENT_PATTERNS },
+  },
+  {
+    key: 'conditions',
+    label: 'Conditions: while one applies, it shows its own color and pattern in place of idling',
+    kind: 'conditions',
+    default: [],
+    conditions: LED_CONDITIONS,
+    patterns: PATTERN_OPTIONS,
+    hint: 'Listed in the order they win when more than one applies. The match-time ones (auto, endgame, inactive) come last, so they only show when the robot is doing none of the others. Only conditions this robot can bring about are offered.',
+  },
+];
 
 export const ledSpec: SubsystemSpec = {
   type: 'led',
   label: 'LED strip',
   description:
-    'A strip of lights that shows what the robot is doing: a color and a pattern for idling, shooting, shooting on the move, passing, climbing and blocking. Purely for show.',
-  fields: [...shapeFields('#2563eb'), ...turnFields(), ...stateFields],
+    'A strip of lights that shows what the robot is doing: a color and a pattern while idling, and another for each condition added, such as shooting, intaking or the end game. Purely for show.',
+  fields: [...shapeFields('#2563eb', true), ...inSection('Lights', lightFields)],
   upgrade: (def, chassis) => ({
     // A thin strip along the top of the frame's front.
     x: outlineOf(chassis).front - 0.03,
@@ -238,6 +350,7 @@ export const ledSpec: SubsystemSpec = {
     sizeZ: Math.max(0.1, chassis.width - 0.1),
     sizeY: 0.03,
     ...def,
+    ...(Array.isArray(def.conditions) ? {} : { conditions: oldConditions(def) ?? [] }),
   }),
   create: (def: SubsystemDef, env) => new Led(resolveSettings<LedSettings>(ledSpec, def, env.robot.def.chassis), env),
 };

@@ -85,9 +85,51 @@ export function seededRandom(seed: number): () => number {
 }
 
 /** Yaw is counter-clockwise seen from above; 0 faces +X. */
+/** The shortest turn that takes the unit vector `from` onto the unit vector `to`. */
+export function quatBetween(from: Vec3, to: Vec3): Quat {
+  const d = dot(from, to);
+  if (d < -0.999999) {
+    // Opposite ways: half a turn about any axis at right angles.
+    const axis = normalize(Math.abs(from.x) < 0.9 ? cross(v3(1, 0, 0), from) : cross(v3(0, 1, 0), from));
+    return { x: axis.x, y: axis.y, z: axis.z, w: 0 };
+  }
+  const c = cross(from, to);
+  const n = Math.hypot(c.x, c.y, c.z, 1 + d);
+  return { x: c.x / n, y: c.y / n, z: c.z / n, w: (1 + d) / n };
+}
+
 export const quatFromYaw = (yaw: number): Quat => ({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) });
 
 export function yawOf(q: Quat): number {
   const f = rotate(q, v3(1, 0, 0));
   return Math.atan2(-f.z, f.x);
+}
+
+/** Part of the way from one rotation to another, at a steady rate, the shorter way round: 0 is `a`, 1 is `b`. */
+export function quatSlerp(a: Quat, b: Quat, t: number): Quat {
+  let d = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
+  // q and -q are the same rotation: go the shorter way.
+  const sign = d < 0 ? -1 : 1;
+  d *= sign;
+  let wa = 1 - t;
+  let wb = t;
+  if (d < 0.9995) {
+    const angle = Math.acos(d);
+    const s = Math.sin(angle);
+    wa = Math.sin((1 - t) * angle) / s;
+    wb = Math.sin(t * angle) / s;
+  }
+  const q = { x: wa * a.x + wb * sign * b.x, y: wa * a.y + wb * sign * b.y, z: wa * a.z + wb * sign * b.z, w: wa * a.w + wb * sign * b.w };
+  const n = Math.hypot(q.x, q.y, q.z, q.w) || 1;
+  return { x: q.x / n, y: q.y / n, z: q.z / n, w: q.w / n };
+}
+
+/** The rotation a then b: b applied in a's frame, as a * b. */
+export function quatMul(a: Quat, b: Quat): Quat {
+  return {
+    x: a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
+    y: a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
+    z: a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w,
+    w: a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z,
+  };
 }

@@ -1,19 +1,30 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useMemo } from 'react';
 import { MAX_TEAM_LENGTH } from '../robots/team';
-import { OFFICIAL_ROBOTS, findRobot } from '../robots';
-import { MAX_SKIN_EXTRAS, newRobot, sanitizeRobot } from '../robots/custom';
+import { OFFICIAL_ROBOTS, findRobot, officialIdOf, robotsForGame, slugOf } from '../robots';
+import { MAX_NICKNAME, MAX_SKIN_EXTRAS, newRobot, sanitizeRobot } from '../robots/custom';
 import { cleanEpa } from '../robots/epa';
 import { BUMPER_FIELDS, DRIVE_FIELDS, FRAME_FIELDS, MAX_DECORATIONS, MAX_SUBSYSTEMS, isDecoration } from '../robots/spec';
-import type { RobotDefinition, Traversal } from '../robots/types';
+import type { RobotDefinition, SubsystemDef, Traversal } from '../robots/types';
 import { SUBSYSTEM_SPECS } from '../sim/subsystems';
-import type { FieldSpec } from '../sim/subsystems/types';
+import { POINT_LIMITS, type ConditionRow, type FieldSpec, type TableColumn } from '../sim/subsystems/types';
 import { Dropdown, Slider } from './controls';
 import { useGame } from './store';
 import { useUnlocked } from './passHooks';
 import { SKIN_EXTRA_TYPES, allowedLedPatterns } from '../pass/pass';
 import { saveSkinToPass } from './skins';
-import { LED_PATTERNS } from '../sim/subsystems/led';
+import { ACCENT_PATTERNS, LED_DEFAULTS, LED_PATTERNS, ledConditionsFor, type LedCondition } from '../sim/subsystems/led';
 import { EffectPicker } from './EffectPicker';
+
+/**
+ * What an LED strip's conditions list may offer: the conditions this robot
+ * can bring about, the patterns this player may use, and in a skin, for the
+ * robot's own strips, only their colors.
+ */
+interface LightsContext {
+  conditions: Set<string>;
+  patterns: Set<string>;
+  colorsOnly?: boolean;
+}
 
 /** An LED pattern list with only the patterns this player may use (and whatever the robot already has). */
 function lockLedPatterns(field: FieldSpec, values: Record<string, unknown>, allowed: Set<string>): FieldSpec {
@@ -37,12 +48,59 @@ const LOOK_ONLY = 'structure:look';
 interface Props {
   /** Shows a robot in the 3D view behind the panel. */
   onPreview: (robot: RobotDefinition | null) => void;
+  /** Raises the elevators of the robot shown to a level, 0 for lowered, and at a level that places toward either side, shows it placing toward one. */
+  onPreviewLevel: (level: number) => void;
+  onPreviewSide: (side: 'front' | 'back') => void;
+  /** Whether the robot shown draws the coral and the algae its end effector holds. */
+  onPreviewPieces: (pieces: { coral: boolean; algae: boolean }) => void;
+  /** Has one of the robot's parts, by its place in its list, blink in the 3D view. */
+  onBlink: (index: number) => void;
   onTestDrive: () => void;
 }
 
+/** What the elevator can be shown at in the 3D view. */
+const PREVIEW_LEVELS = ['Lowered', 'L1', 'L2', 'L3', 'L4'];
+
+/** What the elevator can be shown at in the 3D view: lowered, each level, and holding algae, at L4 scoring it in the net. */
+function previewLevels(values: Record<string, unknown>): { name: string; title?: string }[] {
+  const levels = PREVIEW_LEVELS.map((name) => ({ name }));
+  if (values.algae === false || values.levelL4 === false) return levels;
+  return [...levels, { name: 'Net', title: 'At L4 holding only algae, scoring it in the net' }];
+}
+
+/**
+ * For an end effector that places coral toward either side at some level, or
+ * grabs or lets go of algae on both sides: what the 3D view's side toggle
+ * shows. None if it uses only one side. Shown scoring algae in the net, only
+ * the sides it lets algae go out of count.
+ */
+function previewSideLabel(values: Record<string, unknown>, level: number): string | null {
+  if (level >= PREVIEW_LEVELS.length && previewLevels(values).length > PREVIEW_LEVELS.length) {
+    return values.algaeRelease === 'both' ? 'Show it scoring algae out of' : null;
+  }
+  const coral = [1, 2, 3, 4].some((level) => values[`sideL${level}`] === 'either');
+  const sides = (way: unknown) => (way === 'both' ? ['front', 'back'] : [way === 'back' ? 'back' : 'front']);
+  const algae = values.algae !== false && new Set([...sides(values.algaeGrab), ...sides(values.algaeRelease)]).size > 1;
+  if (coral && algae) return 'Show coral, at a level placing toward whichever side faces the reef, and algae toward';
+  if (coral) return 'At a level placing toward whichever side faces the reef, show it placing toward';
+  return algae ? 'Show the algae at' : null;
+}
+
 /** Lets players make their own robots: size, drivetrain and any mix of subsystems. */
-export function Builder({ onPreview, onTestDrive }: Props) {
-  const customRobots = useGame((state) => state.customRobots);
+export function Builder({ onPreview, onPreviewLevel, onPreviewSide, onPreviewPieces, onBlink, onTestDrive }: Props) {
+  const [shownLevel, setShownLevel] = useState(0);
+  const [shownSide, setShownSide] = useState<'front' | 'back'>('back');
+  const [shownPieces, setShownPieces] = useState({ coral: true, algae: true });
+  useEffect(() => onPreviewLevel(shownLevel), [shownLevel, onPreviewLevel]);
+  useEffect(() => onPreviewSide(shownSide), [shownSide, onPreviewSide]);
+  useEffect(() => onPreviewPieces(shownPieces), [shownPieces, onPreviewPieces]);
+  // Leaving the builder, the next robot shown starts lowered.
+  useEffect(() => () => onPreviewLevel(0), [onPreviewLevel]);
+  const allCustom = useGame((state) => state.customRobots);
+  const gameId = useGame((state) => state.gameId);
+  // Only the robots built for the game being played, to edit and to copy.
+  const customRobots = useMemo(() => robotsForGame(allCustom, gameId), [allCustom, gameId]);
+  const builtIn = useMemo(() => robotsForGame(OFFICIAL_ROBOTS, gameId), [gameId]);
   const saveRobot = useGame((state) => state.saveRobot);
   const deleteRobot = useGame((state) => state.deleteRobot);
   const setRobotId = useGame((state) => state.setRobotId);
@@ -55,6 +113,9 @@ export function Builder({ onPreview, onTestDrive }: Props) {
     setEditingId(builderFocus);
     setBuilderFocus(null);
   }, [builderFocus, setBuilderFocus]);
+  // Each part's settings fold away; a robot opened in the builder starts with them all folded.
+  const [openCards, setOpenCards] = useState<Set<number>>(() => new Set());
+  useEffect(() => setOpenCards(new Set()), [editingId]);
   const [message, setMessage] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const iconInput = useRef<HTMLInputElement>(null);
@@ -65,6 +126,8 @@ export function Builder({ onPreview, onTestDrive }: Props) {
   const ledPatterns = import.meta.env.DEV
     ? new Set(LED_PATTERNS.map((pattern) => pattern.value))
     : new Set([...LED_PATTERNS.filter((pattern) => pattern.free).map((pattern) => pattern.value), ...allowedLedPatterns(unlocked)]);
+  // The conditions an LED strip on this robot can show a color for: those its mechanisms and game bring about.
+  const lights: LightsContext = { conditions: draft ? ledConditionsFor(draft) : new Set<string>(), patterns: ledPatterns };
 
   // If the robot being edited is gone, edit another one. With none left, nothing is made until the player asks.
   useEffect(() => {
@@ -84,7 +147,9 @@ export function Builder({ onPreview, onTestDrive }: Props) {
 
   const importFile = async (file: File) => {
     try {
-      const robot = sanitizeRobot({ ...JSON.parse(await file.text()), id: undefined });
+      const data = JSON.parse(await file.text());
+      // A file from before robots were made for a game is taken as one for the game being played.
+      const robot = sanitizeRobot({ ...(gameId !== 'rebuilt-2026' && gameId !== 'sandbox' ? { game: gameId } : {}), ...data, id: undefined });
       if (!robot) throw new Error('not a robot');
       add(robot);
       setMessage(`Imported "${robot.name}".`);
@@ -110,9 +175,9 @@ export function Builder({ onPreview, onTestDrive }: Props) {
     <Dropdown
       className="small"
       placeholder="Copy a built-in robot…"
-      options={OFFICIAL_ROBOTS.map((robot) => ({ value: robot.id, label: robot.name }))}
+      options={builtIn.map((robot) => ({ value: robot.id, label: robot.name }))}
       onChange={(id) => {
-        const base = OFFICIAL_ROBOTS.find((robot) => robot.id === id);
+        const base = builtIn.find((robot) => robot.id === id);
         if (base) add(newRobot(base));
       }}
     />
@@ -129,7 +194,7 @@ export function Builder({ onPreview, onTestDrive }: Props) {
           <p className="hint">
             Custom robots are saved in this browser. They can be driven anywhere but never count on leaderboards.
           </p>
-          <button className="primary" onClick={() => add(newRobot())}>
+          <button className="primary" onClick={() => add(newRobot(undefined, gameId))}>
             Create robot
           </button>
           <div className="button-row">
@@ -175,6 +240,59 @@ export function Builder({ onPreview, onTestDrive }: Props) {
       subsystems: draft.subsystems.map((subsystem, i) => (i === index ? { ...subsystem, [key]: value } : subsystem)),
     });
 
+  const toggleCard = (index: number) =>
+    setOpenCards((open) => {
+      const next = new Set(open);
+      if (!next.delete(index)) next.add(index);
+      return next;
+    });
+  // Cards keep their own folding as parts before them are added or removed.
+  const removeCard = (index: number) =>
+    setOpenCards((open) => new Set([...open].filter((i) => i !== index).map((i) => (i > index ? i - 1 : i))));
+  const duplicateCard = (index: number) =>
+    setOpenCards((open) => {
+      const next = new Set([...open].map((i) => (i > index ? i + 1 : i)));
+      if (open.has(index)) next.add(index + 1);
+      return next;
+    });
+
+  /** The arrow that folds a part's settings away or opens them. */
+  const foldButton = (index: number, label: string) => {
+    const open = openCards.has(index);
+    return (
+      <button
+        className="small fold"
+        aria-expanded={open}
+        aria-label={`${open ? 'Hide' : 'Show'} the settings of this ${label}`}
+        title={open ? 'Hide its settings' : 'Show its settings'}
+        onClick={() => toggleCard(index)}
+      >
+        {open ? '\u25BE' : '\u25B8'}
+      </button>
+    );
+  };
+  /** A name for a part, saved with the robot, to tell it apart from the others. */
+  const nicknameBox = (index: number, subsystem: SubsystemDef) => (
+    <input
+      className="nickname"
+      type="text"
+      placeholder="Nickname"
+      aria-label="Nickname for this part"
+      maxLength={MAX_NICKNAME}
+      value={typeof subsystem.nickname === 'string' ? subsystem.nickname : ''}
+      onChange={(event) => setSubsystem(index, 'nickname', event.target.value)}
+      onBlur={(event) => {
+        const name = event.target.value;
+        if (name !== name.trim()) setSubsystem(index, 'nickname', name.trim());
+      }}
+    />
+  );
+  const blinkButton = (index: number) => (
+    <button className="small" title="Flash this part in its opposite color in the 3D view for 2.5 seconds" onClick={() => onBlink(index)}>
+      Blink
+    </button>
+  );
+
   /** Gives a box a different job, keeping its size and place. */
   const relabel = (index: number, type: string) => {
     // A decoration given a working job becomes a subsystem, which needs a free place.
@@ -199,11 +317,16 @@ export function Builder({ onPreview, onTestDrive }: Props) {
 
   /** Developer only: writes the robot into the game's own robots folder, making it official. */
   const saveOfficial = async () => {
-    const official = { ...draft, id: slugOf(draft), official: true };
+    const official = { ...draft, id: officialIdOf(draft), official: true };
     try {
       const reply = await fetch('/__official-robot', { method: 'POST', body: JSON.stringify(official) });
+      // The file is an official robot for another game: never written over.
+      if (reply.status === 409) {
+        setMessage(`${official.id}.json is an official robot for another game, so it was not saved. Give this robot another name.`);
+        return;
+      }
       if (!reply.ok) throw new Error('not saved');
-      setMessage(`Saved "${draft.name}" as an official robot. It is in the menu now; this custom copy can be deleted.`);
+      setMessage(`Saved "${draft.name}" as an official robot, in ${official.id}.json. It is in the menu now; this custom copy can be deleted.`);
     } catch {
       download(draft, true);
       setMessage('Could not write the file directly, so it was downloaded. Put it in src/robots/builtin/.');
@@ -247,7 +370,7 @@ export function Builder({ onPreview, onTestDrive }: Props) {
           ))}
         </div>
         <div className="button-row">
-          <button className="small" onClick={() => add(newRobot())}>
+          <button className="small" onClick={() => add(newRobot(undefined, gameId))}>
             Create robot
           </button>
           {copyBuiltIn}
@@ -345,8 +468,19 @@ export function Builder({ onPreview, onTestDrive }: Props) {
         </h2>
         <p className="hint">
           Each subsystem is a box. Give it a job, then size it and place it anywhere on the robot. LED strips and see-through
-          structures are only for looks: they count as decorations, not subsystems, and can be turned any way.
+          structures are only for looks: they count as decorations, not subsystems, and can be turned any way. Give a part a
+          nickname to tell it apart, or press Blink to see which one it is.
         </p>
+        {draft.subsystems.length > 0 && (
+          <div className="button-row">
+            <button className="small" onClick={() => setOpenCards(new Set(draft.subsystems.map((_, i) => i)))}>
+              Open all
+            </button>
+            <button className="small" onClick={() => setOpenCards(new Set())}>
+              Fold all
+            </button>
+          </div>
+        )}
         </div>
         {draft.subsystems.map((subsystem, index) => {
           const spec = SUBSYSTEM_SPECS[subsystem.type];
@@ -355,33 +489,50 @@ export function Builder({ onPreview, onTestDrive }: Props) {
             return (
               <div className="subsystem card" key={index}>
                 <div className="subsystem-head">
-                  <strong>{spec.label}</strong>
-                  <span className="muted">{skinBase.name}'s own: colors only</span>
+                  <span className="subsystem-title">
+                    {foldButton(index, spec.label.toLowerCase())}
+                    <strong>{spec.label}</strong>
+                    {typeof subsystem.nickname === 'string' && subsystem.nickname && <span className="muted">{subsystem.nickname}</span>}
+                  </span>
+                  <span className="subsystem-actions">
+                    <span className="muted">{skinBase.name}'s own: colors only</span>
+                    {blinkButton(index)}
+                  </span>
                 </div>
-                <Fields
-                  fields={spec.fields.filter((field) => field.kind === 'color')}
-                  values={subsystem}
-                  onChange={(key, value) => setSubsystem(index, key, value)}
-                />
+                {openCards.has(index) && (
+                  <Fields
+                    fields={spec.fields.filter((field) => field.kind === 'color' || field.kind === 'conditions')}
+                    values={spec.upgrade(subsystem, draft.chassis)}
+                    lights={{ ...lights, colorsOnly: true }}
+                    onChange={(key, value) => setSubsystem(index, key, value)}
+                  />
+                )}
               </div>
             );
           }
+          // Shown as the robot plays it: settings it leaves out filled in, and older settings brought up to date.
+          const shown = spec.upgrade(subsystem, draft.chassis);
           return (
             <div className="subsystem card" key={index}>
               <div className="subsystem-head">
-                <Dropdown
-                  className="small"
-                  label="What this box does"
-                  value={subsystem.type}
-                  options={addable.map((option) => ({ value: option.type, label: option.label }))}
-                  onChange={(type) => relabel(index, type)}
-                />
+                <span className="subsystem-title">
+                  {foldButton(index, spec.label.toLowerCase())}
+                  <Dropdown
+                    className="small"
+                    label="What this box does"
+                    value={subsystem.type}
+                    options={addable.map((option) => ({ value: option.type, label: option.label }))}
+                    onChange={(type) => relabel(index, type)}
+                  />
+                  {nicknameBox(index, subsystem)}
+                </span>
                 <span className="subsystem-actions">
+                {blinkButton(index)}
                 <button
                   className="small"
                   disabled={!roomFor(subsystem)}
                   title={!roomFor(subsystem) ? 'This robot has as many of these as it can' : 'Add an identical copy right after this one'}
-                  onClick={() =>
+                  onClick={() => {
                     change({
                       ...draft,
                       // An exact copy, every setting and color the same, placed right after the original.
@@ -390,35 +541,83 @@ export function Builder({ onPreview, onTestDrive }: Props) {
                         structuredClone(subsystem),
                         ...draft.subsystems.slice(index + 1),
                       ],
-                    })
-                  }
+                    });
+                    duplicateCard(index);
+                  }}
                 >
                   Duplicate
                 </button>
                 <button
                   className="small"
-                  onClick={() => change({ ...draft, subsystems: draft.subsystems.filter((_, i) => i !== index) })}
+                  onClick={() => {
+                    change({ ...draft, subsystems: draft.subsystems.filter((_, i) => i !== index) });
+                    removeCard(index);
+                  }}
                 >
                   Remove
                 </button>
                 </span>
               </div>
+              {openCards.has(index) && (
+              <>
               <p className="hint">{spec.description}</p>
-              <details className="shape" open>
-                <summary>Shape and position</summary>
-                <Fields
-                  fields={spec.fields.filter((field) => field.group === 'shape')}
-                  values={subsystem}
-                  onChange={(key, value) => setSubsystem(index, key, value)}
-                />
-              </details>
+              {subsystem.type === 'manipulator' && (
+                <div className="fields">
+                  <div className="field">
+                    <span>Show the elevator in the 3D view at</span>
+                    <div className="toggle-pair" role="group" aria-label="Show the elevator at">
+                      {previewLevels(shown).map(({ name, title }, level) => (
+                        <button
+                          key={name}
+                          title={title}
+                          className={Math.min(shownLevel, previewLevels(shown).length - 1) === level ? 'selected' : ''}
+                          onClick={() => setShownLevel(level)}
+                        >
+                          {name}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  {previewSideLabel(shown, shownLevel) && (
+                    <div className="field">
+                      <span>{previewSideLabel(shown, shownLevel)}</span>
+                      <div className="toggle-pair" role="group" aria-label="Show it placing toward">
+                        {(['back', 'front'] as const).map((side) => (
+                          <button key={side} className={shownSide === side ? 'selected' : ''} onClick={() => setShownSide(side)}>
+                            {side === 'back' ? 'The back' : 'The front'}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {(shown.coral === true || shown.algae === true) && (
+                    <div className="field">
+                      <span>Pieces drawn in the 3D view (an algae can hide the coral)</span>
+                      <div className="toggle-pair" role="group" aria-label="Pieces drawn in the 3D view">
+                        {(['coral', 'algae'] as const)
+                          .filter((piece) => shown[piece] === true)
+                          .map((piece) => (
+                            <button
+                              key={piece}
+                              className={shownPieces[piece] ? 'selected' : ''}
+                              aria-pressed={shownPieces[piece]}
+                              onClick={() => setShownPieces({ ...shownPieces, [piece]: !shownPieces[piece] })}
+                            >
+                              {piece === 'coral' ? 'Coral' : 'Algae'}
+                            </button>
+                          ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
               <Fields
                 fields={spec.fields
-                  .filter((field) => field.group !== 'shape')
                   // A part added by a skin is never solid.
                   .filter((field) => !(skinBase && field.key === 'solid'))
                   .map((field) => lockLedPatterns(field, subsystem, ledPatterns))}
-                values={subsystem}
+                values={shown}
+                lights={lights}
                 onChange={(key, value) => {
                   // Making a see-through structure solid turns it into a subsystem, which needs a free place.
                   if (key === 'solid' && value === true && isDecoration(subsystem) && mechanismCount >= MAX_SUBSYSTEMS) {
@@ -431,6 +630,8 @@ export function Builder({ onPreview, onTestDrive }: Props) {
               {subsystem.type === 'led' && !import.meta.env.DEV && (
                 <p className="hint">More LED effects can be unlocked in the Drive Pass.</p>
               )}
+              </>
+              )}
             </div>
           );
         })}
@@ -440,15 +641,17 @@ export function Builder({ onPreview, onTestDrive }: Props) {
             className="small wide"
             placeholder={skinBase ? 'Add a see-through structure or LED strip…' : 'Add a subsystem or decoration…'}
             options={addOptions}
-            onChange={(type) =>
+            onChange={(type) => {
               change({
                 ...draft,
                 subsystems: [
                   ...draft.subsystems,
                   type === LOOK_ONLY || (skinBase && type === 'structure') ? { type: 'structure', solid: false } : { type },
                 ],
-              })
-            }
+              });
+              // A part just added opens, to be set up.
+              setOpenCards((open) => new Set(open).add(draft.subsystems.length));
+            }}
           />
         )}
 
@@ -456,8 +659,8 @@ export function Builder({ onPreview, onTestDrive }: Props) {
       </main>
 
       <aside className="builder-side">
-        {/* The 3D view draws the turning robot inside this box. */}
-        <div id="robot-preview" className="robot-preview" />
+        {/* The 3D view draws the turning robot inside this box: a tall one for a robot with an elevator, so it fits raised. */}
+        <div id="robot-preview" className={`robot-preview${draft.subsystems.some((sub) => sub.type === 'manipulator') ? ' tall' : ''}`} />
         <p className="eyebrow">Robot builder</p>
         <p className="hint">
           Custom robots are saved in this browser. They can be driven anywhere but never count on leaderboards.
@@ -630,29 +833,103 @@ export function Builder({ onPreview, onTestDrive }: Props) {
 export function Fields({
   fields,
   values,
+  lights,
   onChange,
 }: {
   fields: FieldSpec[];
   values: Record<string, unknown>;
+  /** For an LED strip: what its conditions list may offer. */
+  lights?: LightsContext;
+  onChange: (key: string, value: unknown) => void;
+}) {
+  const shown = fields.filter(
+    (field) =>
+      (!field.showIf || values[field.showIf] === true) &&
+      (!field.hideIf || values[field.hideIf] !== true) &&
+      (!field.showWhen || values[field.showWhen.key] === field.showWhen.value) &&
+      (!field.showWhenAny || field.showWhenAny.keys.some((key) => field.showWhenAny!.values.includes(values[key]))),
+  );
+  const list = (items: FieldSpec[]) => (
+    <div className="fields">
+      {inRows(items).map((item) =>
+        'row' in item ? (
+          <RowEditor key={`row:${item.fields[0].key}`} name={item.row} fields={item.fields} values={values} onChange={onChange} />
+        ) : (
+          <FieldEditor
+            key={item.field.key}
+            field={item.field}
+            value={values[item.field.key] ?? item.field.default}
+            lights={lights}
+            onChange={(value) => onChange(item.field.key, value)}
+          />
+        ),
+      )}
+    </div>
+  );
+  if (!shown.some((field) => field.section)) return list(shown);
+  // Each category folds away; the first starts open.
+  const sections = [...new Set(shown.map((field) => field.section ?? 'Settings'))];
+  return (
+    <div className="sections">
+      {sections.map((section, i) => (
+        <details className="section" key={section} open={i === 0}>
+          <summary>{section}</summary>
+          {list(shown.filter((field) => (field.section ?? 'Settings') === section))}
+        </details>
+      ))}
+    </div>
+  );
+}
+
+type NumberField = Extract<FieldSpec, { kind: 'number' }>;
+
+/** Fields in order, numbers that go together (such as a position's x, y and z) gathered into one row. */
+function inRows(fields: FieldSpec[]): ({ field: FieldSpec } | { row: string; fields: NumberField[] })[] {
+  const items: ({ field: FieldSpec } | { row: string; fields: NumberField[] })[] = [];
+  for (const field of fields) {
+    const last = items[items.length - 1];
+    if (field.kind !== 'number' || !field.row) items.push({ field });
+    else if (last && 'row' in last && last.row === field.row.name) last.fields.push(field);
+    else items.push({ row: field.row.name, fields: [field] });
+  }
+  return items;
+}
+
+/** How finely a number field moves, and the decimal places it shows. */
+function numberStep(field: NumberField): { step: number; digits: number } {
+  const step = field.step ?? (field.max - field.min <= 3 ? 0.01 : field.max - field.min <= 40 ? 0.1 : 1);
+  return { step, digits: step >= 1 ? 0 : step >= 0.1 ? 1 : 2 };
+}
+
+/** Numbers that go together, such as a position's x, y and z: named by their parts, typed into boxes in a line. */
+function RowEditor({
+  name,
+  fields,
+  values,
+  onChange,
+}: {
+  name: string;
+  fields: NumberField[];
+  values: Record<string, unknown>;
   onChange: (key: string, value: unknown) => void;
 }) {
   return (
-    <div className="fields">
-      {fields
-        .filter(
-          (field) =>
-            (!field.showIf || values[field.showIf] === true) &&
-            (!field.hideIf || values[field.hideIf] !== true) &&
-            (!field.showWhen || values[field.showWhen.key] === field.showWhen.value),
-        )
-        .map((field) => (
-          <FieldEditor
+    <div className="field row-field">
+      <span>{`${name} (${fields.map((field) => field.row?.part).join(', ')})`}</span>
+      <div className="row-boxes" style={{ gridTemplateColumns: `repeat(${fields.length}, minmax(0, 1fr))` }}>
+        {fields.map((field) => (
+          <NumberBox
             key={field.key}
-            field={field}
-            value={values[field.key] ?? field.default}
+            bare
+            title={field.unit ? `${field.label} (${field.unit})` : field.label}
+            value={Number(values[field.key] ?? field.default)}
+            digits={numberStep(field).digits}
+            min={field.min}
+            max={field.max}
             onChange={(value) => onChange(field.key, value)}
           />
         ))}
+      </div>
     </div>
   );
 }
@@ -660,12 +937,17 @@ export function Fields({
 function FieldEditor({
   field,
   value,
+  lights,
   onChange,
 }: {
   field: FieldSpec;
   value: unknown;
+  lights?: LightsContext;
   onChange: (value: unknown) => void;
 }) {
+  if (field.kind === 'conditions') {
+    return <ConditionsEditor field={field} value={value} lights={lights} onChange={onChange} />;
+  }
   if (field.kind === 'boolean') {
     return (
       <label className="field check">
@@ -690,9 +972,39 @@ function FieldEditor({
       </label>
     );
   }
+  if (field.kind === 'points') {
+    return (
+      <TableEditor
+        label={field.label}
+        columns={POINT_COLUMNS}
+        max={field.max}
+        addLabel="Add point"
+        addStep={{ height: 0.1 }}
+        hint="In metres from the robot's centre: forward toward its front, right toward its right side, and height off the floor. Turn and tilt in degrees: turn 0° lies across the robot and 90° points front to back; tilt raises one end."
+        value={value}
+        fallback={field.default as unknown as Record<string, number>[]}
+        onChange={onChange}
+      />
+    );
+  }
+  if (field.kind === 'table') {
+    return (
+      <TableEditor
+        label={field.label}
+        columns={field.columns}
+        rows={field.rows}
+        max={field.max}
+        hint={field.hint}
+        addLabel={field.addLabel}
+        addStep={field.addStep}
+        value={value}
+        fallback={field.default}
+        onChange={onChange}
+      />
+    );
+  }
 
-  const step = field.step ?? (field.max - field.min <= 3 ? 0.01 : field.max - field.min <= 40 ? 0.1 : 1);
-  const digits = step >= 1 ? 0 : step >= 0.1 ? 1 : 2;
+  const { step, digits } = numberStep(field);
   return (
     <div className="field">
       <span>{field.label}</span>
@@ -702,13 +1014,209 @@ function FieldEditor({
   );
 }
 
-/** A typed value next to a slider, for exact sizes. It applies on Enter or when the box is left. */
+/**
+ * An LED strip's conditions: each added on its own from those this robot can
+ * bring about, with its color, pattern and, for a pattern that uses one, its
+ * accent color. Listed in the order they win. Conditions the robot can no
+ * longer bring about, such as shooting once its shooter is gone, are kept
+ * but not shown, so they come back with the mechanism.
+ */
+function ConditionsEditor({
+  field,
+  value,
+  lights,
+  onChange,
+}: {
+  field: Extract<FieldSpec, { kind: 'conditions' }>;
+  value: unknown;
+  lights?: LightsContext;
+  onChange: (rows: ConditionRow[]) => void;
+}) {
+  const order = field.conditions.map((condition) => condition.value);
+  const rows = Array.isArray(value) ? (value as ConditionRow[]) : field.default;
+  const offered = (when: string) => !lights || lights.conditions.has(when);
+  const shown = rows.filter((row) => offered(row.when));
+  const unused = field.conditions.filter((condition) => offered(condition.value) && !rows.some((row) => row.when === condition.value));
+  const nameOf = (when: string) => field.conditions.find((condition) => condition.value === when)?.label ?? when;
+  const change = (when: string, part: Partial<ConditionRow>) => onChange(rows.map((row) => (row.when === when ? { ...row, ...part } : row)));
+  const add = (when: string) =>
+    onChange(
+      [...rows, { when, ...(LED_DEFAULTS[when as LedCondition] ?? LED_DEFAULTS.idle) }].sort((a, b) => order.indexOf(a.when) - order.indexOf(b.when)),
+    );
+  // Patterns this player may use, and the one a row already has.
+  const patternsFor = (row: ConditionRow) => field.patterns.filter((option) => !lights || lights.patterns.has(option.value) || option.value === row.pattern);
+  const colorsOnly = lights?.colorsOnly === true;
+  return (
+    <div className="points-field">
+      <span>{field.label}</span>
+      {shown.length > 0 && (
+        <div className={`point-row point-head condition-row${colorsOnly ? ' colors-only' : ''}`}>
+          <span>Condition</span>
+          <span>Color</span>
+          <span>Pattern</span>
+          <span>Accent</span>
+          {!colorsOnly && <span />}
+        </div>
+      )}
+      {shown.map((row) => (
+        <div className={`point-row condition-row${colorsOnly ? ' colors-only' : ''}`} key={row.when}>
+          <span className="condition-name">{nameOf(row.when)}</span>
+          <input type="color" value={row.color} aria-label={`${nameOf(row.when)}: color`} onChange={(event) => change(row.when, { color: event.target.value })} />
+          {colorsOnly ? (
+            <span className="condition-name">{field.patterns.find((option) => option.value === row.pattern)?.label ?? row.pattern}</span>
+          ) : (
+            <Dropdown
+              className="small"
+              label={`${nameOf(row.when)}: pattern`}
+              value={row.pattern}
+              options={patternsFor(row)}
+              onChange={(pattern) => change(row.when, { pattern })}
+            />
+          )}
+          {ACCENT_PATTERNS.includes(row.pattern) ? (
+            <input
+              type="color"
+              value={row.accent}
+              aria-label={`${nameOf(row.when)}: accent color`}
+              title="The color of what moves, or the second color"
+              onChange={(event) => change(row.when, { accent: event.target.value })}
+            />
+          ) : (
+            <span />
+          )}
+          {!colorsOnly && (
+            <button className="small" title="Remove this condition" onClick={() => onChange(rows.filter((other) => other.when !== row.when))}>
+              ×
+            </button>
+          )}
+        </div>
+      ))}
+      {!colorsOnly && (
+        <div className="point-foot">
+          {unused.length > 0 && (
+            <Dropdown className="small" placeholder="Add a condition…" options={unused.map(({ value, label }) => ({ value, label }))} onChange={add} />
+          )}
+          {field.hint && <span className="hint">{field.hint}</span>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The columns of a coral path's table: where each point is, and how a piece passing it is turned. */
+const POINT_COLUMNS: TableColumn[] = [
+  { key: 'forward', label: 'Forward', min: -POINT_LIMITS.across, max: POINT_LIMITS.across, digits: 2, default: 0 },
+  { key: 'right', label: 'Right', min: -POINT_LIMITS.across, max: POINT_LIMITS.across, digits: 2, default: 0 },
+  { key: 'height', label: 'Height', min: 0, max: POINT_LIMITS.height, digits: 2, default: 0.4 },
+  { key: 'yaw', label: 'Turn', min: -POINT_LIMITS.turn, max: POINT_LIMITS.turn, digits: 0, default: 0 },
+  { key: 'pitch', label: 'Tilt', min: -POINT_LIMITS.tilt, max: POINT_LIMITS.tilt, digits: 0, default: 0 },
+];
+
+/**
+ * A table of numbers, typed into boxes: a row for each label in `rows`, such
+ * as one per level, or else rows added at the end and removed anywhere, up to `max`.
+ */
+function TableEditor({
+  label,
+  columns,
+  rows,
+  max = 8,
+  hint,
+  addLabel = 'Add row',
+  addStep = {},
+  value,
+  fallback,
+  onChange,
+}: {
+  label: string;
+  columns: TableColumn[];
+  rows?: string[];
+  max?: number;
+  hint?: string;
+  addLabel?: string;
+  addStep?: Record<string, number>;
+  value: unknown;
+  fallback: Record<string, number>[];
+  onChange: (rows: Record<string, number>[]) => void;
+}) {
+  const blank = Object.fromEntries(columns.map((column) => [column.key, column.default]));
+  const given = Array.isArray(value) ? (value as Record<string, number>[]) : fallback;
+  const count = rows ? rows.length : given.length;
+  // A number missing from a row, such as one saved before its column existed, shows its column's default.
+  const shown = Array.from({ length: count }, (_, i) => {
+    const row = given[i] ?? fallback[i] ?? {};
+    return Object.fromEntries(columns.map((column) => [column.key, typeof row[column.key] === 'number' ? row[column.key] : blank[column.key]]));
+  });
+  const change = (index: number, key: string, number: number) => onChange(shown.map((row, i) => (i === index ? { ...row, [key]: number } : row)));
+  const add = () => {
+    const last = shown[shown.length - 1];
+    if (!last) return onChange([blank]);
+    const next = Object.fromEntries(
+      columns.map((column) => [column.key, Math.min(column.max, Math.max(column.min, last[column.key] + (addStep[column.key] ?? 0)))]),
+    );
+    onChange([...shown, next]);
+  };
+  // Fixed rows are named, not numbered, and are never added or removed.
+  const names = rows ? `${Math.max(22, ...rows.map((row) => row.length * 7))}px` : '16px';
+  const template = `${names} repeat(${columns.length}, minmax(0, 1fr))${rows ? '' : ' 30px'}`;
+  return (
+    <div className="points-field">
+      <span>{label}</span>
+      {count > 0 && (
+        <div className="point-row point-head" style={{ gridTemplateColumns: template }}>
+          <span />
+          {columns.map((column) => (
+            <span key={column.key}>{column.label}</span>
+          ))}
+          {!rows && <span />}
+        </div>
+      )}
+      {shown.map((row, index) => (
+        <div className="point-row" key={index} style={{ gridTemplateColumns: template }}>
+          <span className="point-index">{rows ? rows[index] : index + 1}</span>
+          {columns.map((column) => (
+            <NumberBox
+              key={column.key}
+              value={row[column.key]}
+              digits={column.digits}
+              min={column.min}
+              max={column.max}
+              onChange={(number) => change(index, column.key, number)}
+            />
+          ))}
+          {!rows && (
+            <button className="small" title="Remove this row" onClick={() => onChange(shown.filter((_, i) => i !== index))}>
+              ×
+            </button>
+          )}
+        </div>
+      ))}
+      {(!rows || hint) && (
+        <div className="point-foot">
+          {!rows && (
+            <button className="small" disabled={count >= max} onClick={add}>
+              {addLabel}
+            </button>
+          )}
+          {hint && <span className="hint">{hint}</span>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A typed value next to a slider, for exact sizes, or bare, one of a row of
+ * boxes, named by `title`. It applies on Enter or when the box is left.
+ */
 function NumberBox({
   value,
   digits,
   min,
   max,
   unit,
+  bare = false,
+  title,
   onChange,
 }: {
   value: number;
@@ -716,6 +1224,8 @@ function NumberBox({
   min: number;
   max: number;
   unit?: string;
+  bare?: boolean;
+  title?: string;
   onChange: (value: number) => void;
 }) {
   const [text, setText] = useState(value.toFixed(digits));
@@ -733,10 +1243,12 @@ function NumberBox({
   };
 
   return (
-    <span className="number-box">
+    <span className={bare ? 'number-box bare' : 'number-box'}>
       <input
         type="text"
         inputMode="decimal"
+        title={title}
+        aria-label={title}
         value={text}
         onChange={(event) => setText(event.target.value)}
         onBlur={commit}
@@ -744,7 +1256,7 @@ function NumberBox({
           if (event.key === 'Enter') commit();
         }}
       />
-      <span>{unit ?? ''}</span>
+      {!bare && <span>{unit ?? ''}</span>}
     </span>
   );
 }
@@ -773,19 +1285,9 @@ const TAG_OVERRIDES = [
   { key: 'doubleTurret', label: 'Double turret' },
 ] as const;
 
-/** A robot's name as a file name and official id: lower-case letters, digits and dashes. */
-function slugOf(robot: RobotDefinition): string {
-  return (
-    robot.name
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '') || 'robot'
-  );
-}
-
 /** Saves a robot as a JSON file. The official form is what goes in src/robots/builtin/. */
 function download(robot: RobotDefinition, official: boolean): void {
-  const slug = slugOf(robot);
+  const slug = official ? officialIdOf(robot) : slugOf(robot);
   const data = official ? { ...robot, id: slug, official: true } : robot;
   const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
   const link = document.createElement('a');

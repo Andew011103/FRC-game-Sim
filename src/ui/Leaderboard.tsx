@@ -1,27 +1,31 @@
 import { useEffect, useState } from 'react';
 import { accountsAvailable } from '../account/account';
-import { BOARD_SIZE, TOP3_RP, countdown, fetchBoard, type BoardRow } from '../account/leaderboard';
+import { BOARD_SIZE, LEADERBOARD_GAMES, TOP3_RP, countdown, fetchBoard, gameTitle, type BoardRow } from '../account/leaderboard';
 import { PASS, championSkinFor } from '../pass/pass';
-import { OFFICIAL_ROBOTS, findRobot } from '../robots';
+import { OFFICIAL_ROBOTS, findRobot, robotsForGame } from '../robots';
 import { epaOf } from '../robots/epa';
 import { PlayerName } from './Record';
 import { useGame } from './store';
 
-/** The leaderboards: this season's overall board, then one for each official robot. */
+/** The leaderboards of a game: this season's overall board, then one for each of its official robots. */
 export function Leaderboard() {
   const setScreen = useGame((state) => state.setScreen);
   const account = useGame((state) => state.account);
+  const gameId = useGame((state) => state.gameId);
+  // The boards of the game being played; from the practice field, the first game's.
+  const [boardGame, setBoardGame] = useState(LEADERBOARD_GAMES.includes(gameId) ? gameId : LEADERBOARD_GAMES[0]);
   const [category, setCategory] = useState<string | null>(null);
   const [rows, setRows] = useState<BoardRow[] | null>(null);
   const [failed, setFailed] = useState(false);
-  // Strongest robots first, as in the robot selector.
-  const robots = [...OFFICIAL_ROBOTS].sort((a, b) => (epaOf(b) ?? -1) - (epaOf(a) ?? -1) || a.name.localeCompare(b.name));
+  // A board for each of the game's own robots, strongest first, as in the robot selector.
+  const robots = robotsForGame(OFFICIAL_ROBOTS, boardGame).sort((a, b) => (epaOf(b) ?? -1) - (epaOf(a) ?? -1) || a.name.localeCompare(b.name));
+  const title = gameTitle(boardGame);
 
   useEffect(() => {
     let current = true;
     setRows(null);
     setFailed(false);
-    void fetchBoard(category).then((board) => {
+    void fetchBoard(boardGame, category).then((board) => {
       if (!current) return;
       if (board) setRows(board);
       else setFailed(true);
@@ -29,7 +33,7 @@ export function Leaderboard() {
     return () => {
       current = false;
     };
-  }, [category]);
+  }, [boardGame, category]);
 
   const robot = category ? findRobot(category) : null;
   const champion = category ? championSkinFor(category) : null;
@@ -42,6 +46,20 @@ export function Leaderboard() {
         </button>
         <h1>Leaderboard</h1>
         <span className="muted">{PASS.name}</span>
+        <div className="toggle-pair" role="group" aria-label="Game">
+          {LEADERBOARD_GAMES.map((id) => (
+            <button
+              key={id}
+              className={boardGame === id ? 'selected' : ''}
+              onClick={() => {
+                setBoardGame(id);
+                setCategory(null);
+              }}
+            >
+              {gameTitle(id)}
+            </button>
+          ))}
+        </div>
       </header>
       <div className="screen-body board-layout">
         <nav className="card board-categories" aria-label="Leaderboards">
@@ -63,14 +81,14 @@ export function Leaderboard() {
           </div>
           <p className="hint">
             {robot
-              ? `The best timed singleplayer score with ${robot.name} this season, one per player.`
-              : `The best timed singleplayer score with any official robot this season, one per player. A first top-3 place this season earns ${TOP3_RP.join(', ')} Ranking Points for 1st, 2nd and 3rd.`}
+              ? `The best timed singleplayer ${title} score with ${robot.name} this season, one per player.`
+              : `The best timed singleplayer ${title} score with any official robot this season, one per player. A first top-3 place in ${title} this season earns ${TOP3_RP.join(', ')} Ranking Points for 1st, 2nd and 3rd; each game has its own top 3.`}
             {champion && ` First place wears the ${champion.name} skin while they hold it.`}
           </p>
           {!accountsAvailable && <p className="hint">Leaderboards need accounts, which are not set up for this copy of the game.</p>}
           {failed && accountsAvailable && <p className="hint">The leaderboard cannot be read right now.</p>}
           {!rows && !failed && accountsAvailable && <p className="hint">Reading the leaderboard…</p>}
-          {rows?.length === 0 && <p className="hint">No runs yet this season. Finish a timed singleplayer match to be the first.</p>}
+          {rows?.length === 0 && <p className="hint">No runs yet this season. Finish a timed singleplayer {title} match to be the first.</p>}
           {rows && rows.length > 0 && (
             <ol className="board-rows">
               {rows.slice(0, BOARD_SIZE).map((row) => (

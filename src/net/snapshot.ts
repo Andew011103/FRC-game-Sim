@@ -11,7 +11,7 @@ import type { SimWorld } from '../sim/world';
 const MM = 1000;
 const QUAT = 32767;
 const ANGLE = 32767 / Math.PI;
-const PART_FLOATS = 9;
+const PART_FLOATS = 10;
 /** A loose piece shot by robot n is sent as LAUNCHED + n. */
 const LAUNCHED = 100;
 
@@ -45,6 +45,8 @@ const partsOf = (sim: SimWorld, robot: number) => sim.robots[robot].subsystems.f
 export class SnapshotWriter {
   private full = true;
   private pieceSent = new Int16Array(0);
+  /** How each tube was last sent turned; a ball looks the same however it is turned. */
+  private turnSent = new Int16Array(0);
   private heldSent = new Int8Array(0);
   private partSent: Float32Array[] = [];
   private scratch = new DataView(new ArrayBuffer(0));
@@ -59,14 +61,15 @@ export class SnapshotWriter {
     const parts = robots.map((_, i) => partsOf(sim, i));
     if (this.pieceSent.length !== pieces.count * 3 || this.partSent.length !== robots.length) {
       this.pieceSent = new Int16Array(pieces.count * 3);
+      this.turnSent = new Int16Array(pieces.count * 4);
       this.heldSent = new Int8Array(pieces.count);
       this.partSent = parts.map((list) => new Float32Array(list.length * (PART_FLOATS + 1)));
       this.full = true;
       const most =
         16 +
-        robots.reduce((sum, robot, i) => sum + 36 + robot.wheels.length * 2 + parts[i].length * 40, 0) +
+        robots.reduce((sum, robot, i) => sum + 36 + robot.wheels.length * 2 + parts[i].length * 44, 0) +
         props.length * 20 +
-        pieces.count * 9;
+        pieces.count * 17;
       this.scratch = new DataView(new ArrayBuffer(most));
     }
 
@@ -110,6 +113,7 @@ export class SnapshotWriter {
           part.position.z,
           part.yaw,
           part.pitch,
+          part.roll ?? 0,
           part.size[0],
           part.size[1],
           part.size[2],
@@ -139,10 +143,18 @@ export class SnapshotWriter {
       const z = Math.round(pieces.cur[k + 2] * MM);
       // A loose piece still in the air from a shot carries its shooter, for drawing its effect.
       const held = pieces.heldBy[i] === -1 && pieces.launchedBy[i] >= 0 ? LAUNCHED + pieces.launchedBy[i] : pieces.heldBy[i];
+      // A tube (coral) also goes with how it is turned: lying, standing on a branch, or tumbling.
+      const tube = pieces.shapes[i] === 'tube';
+      const q = i * 4;
+      const turn = tube ? [0, 1, 2, 3].map((n) => Math.round(pieces.curRot[q + n] * QUAT)) : null;
       const same =
         held === this.heldSent[i] &&
         // Where a piece inside a robot was last seen does not matter.
-        ((held !== -1 && held < LAUNCHED) || (x === this.pieceSent[k] && y === this.pieceSent[k + 1] && z === this.pieceSent[k + 2]));
+        ((held !== -1 && held < LAUNCHED) ||
+          (x === this.pieceSent[k] &&
+            y === this.pieceSent[k + 1] &&
+            z === this.pieceSent[k + 2] &&
+            (!turn || turn.every((value, n) => value === this.turnSent[q + n]))));
       if (same && !this.full) continue;
       this.heldSent[i] = held;
       this.pieceSent[k] = x;
@@ -153,6 +165,10 @@ export class SnapshotWriter {
       view.setInt8(at, held);
       at += 1;
       i16(x), i16(y), i16(z);
+      if (turn) {
+        this.turnSent.set(turn, q);
+        for (const value of turn) i16(value);
+      }
     }
     view.setUint16(countAt, changed, true);
 
@@ -209,6 +225,7 @@ export class SnapshotReader {
         part.position.z = f32();
         part.yaw = f32();
         part.pitch = f32();
+        part.roll = f32();
         part.size[0] = f32();
         part.size[1] = f32();
         part.size[2] = f32();
@@ -238,6 +255,7 @@ export class SnapshotReader {
     }
 
     pieces.prev.set(pieces.cur);
+    pieces.prevRot.set(pieces.curRot);
     let heldChanged = false;
     for (let changed = u16(); changed > 0; changed--) {
       const i = u16();
@@ -251,8 +269,17 @@ export class SnapshotReader {
       pieces.cur[i * 3] = i16() / MM;
       pieces.cur[i * 3 + 1] = i16() / MM;
       pieces.cur[i * 3 + 2] = i16() / MM;
+      const q = i * 4;
+      if (pieces.shapes[i] === 'tube') {
+        const turn = rotation();
+        const size = Math.hypot(turn.x, turn.y, turn.z, turn.w) || 1;
+        pieces.curRot.set([turn.x / size, turn.y / size, turn.z / size, turn.w / size], q);
+      }
       // A piece that has just come out of a robot or a goal appears where it is, not sliding in from where it went in.
-      if (!this.started || moved) pieces.prev.set(pieces.cur.subarray(i * 3, i * 3 + 3), i * 3);
+      if (!this.started || moved) {
+        pieces.prev.set(pieces.cur.subarray(i * 3, i * 3 + 3), i * 3);
+        pieces.prevRot.set(pieces.curRot.subarray(q, q + 4), q);
+      }
     }
     if (heldChanged || !this.started) {
       for (const robot of robots) robot.held.length = 0;

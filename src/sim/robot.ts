@@ -8,9 +8,10 @@ import { NO_BOOST, boostsOf, cleanPowerUp, freshPowerState, type Boosts, type Po
 import { swerveCommands } from './drivetrain/swerve';
 import { tankCommands } from './drivetrain/tank';
 import { applyWheelForces, buildRig, type WheelRig, type WheelState } from './drivetrain/wheels';
-import { add, clamp, cross, quatFromYaw, scale, sub, v3, yawOf, type Quat, type Vec3 } from './math';
+import { add, clamp, conjugate, cross, quatFromYaw, rotate, scale, sub, v3, wrapAngle, yawOf, type Quat, type Vec3 } from './math';
+import { REEF_GAP } from './subsystems/manipulator';
 import { createSubsystems } from './subsystems';
-import type { Subsystem } from './subsystems/types';
+import type { PartView, Subsystem } from './subsystems/types';
 import { FIELD_ONLY_GROUPS, LOOSE_ONLY_GROUPS, LOW_BAR_ONLY_GROUPS, MOVING_GROUPS, underLowBars } from './groups';
 import type { SimWorld } from './world';
 
@@ -23,6 +24,11 @@ const BUMP_ROBOT_HEIGHT = 1.0;
 /** However full the hopper, the intakes keep at least this share of their rate. */
 const MIN_INTAKE_LOAD = 0.1;
 
+/** Lining up on a branch: how hard the robot heads for the spot, the share of top speed it may use, and how hard it turns. */
+const ALIGN_GAIN = 5;
+const ALIGN_SPEED_SHARE = 0.7;
+const ALIGN_TURN_GAIN = 6;
+
 export class SimRobot {
   readonly body: RigidBody;
   readonly rig: WheelRig;
@@ -31,6 +37,8 @@ export class SimRobot {
   /** Half the outside size of the robot, bumpers included. */
   readonly half: Vec3;
   readonly subsystems: Subsystem[];
+  /** How high off the carpet the robot can ever reach, with everything raised or out as far as it goes. */
+  readonly fullHeight: number;
   /** Indices of the game pieces currently inside the robot. */
   readonly held: number[] = [];
   fieldCentric = true;
@@ -41,12 +49,15 @@ export class SimRobot {
   readonly fieldOnlyGroups: number;
   /** True while a climber is holding the robot on a tower; the wheels do nothing. */
   climbing = false;
+  /** In the builder: one of its parts, by its place in the robot's list, blinking so it can be told apart, and when it started (performance.now()). */
+  blink: { subsystem: number; started: number } | null = null;
   /** The power-up its driver equipped from the Shop, if any. */
   readonly powerUp: PowerUp | null;
   /** The robot's own mass, centre of mass and inertia, before any fuel it carries. */
   private readonly emptyMass: { mass: number; com: Vec3; inertia: Vec3 };
-  /** How many pieces the robot's mass was last worked out with. */
+  /** How many pieces the robot's mass was last worked out with, and how far its centre of mass was raised. */
   private massFor = 0;
+  private liftFor = 0;
 
   /** Set when this robot's driver presses the human player's drop key, until the game's rules take it. */
   humanDropAsked = false;
@@ -71,6 +82,8 @@ export class SimRobot {
     private readonly dt: number,
     /** Position of this robot in the world's robot list. */
     readonly index: number,
+    /** Shown in the builder, where its mechanisms show what they do. */
+    showcase = false,
   ) {
     const { chassis } = def;
     this.alliance = spawn.alliance;
@@ -201,7 +214,14 @@ export class SimRobot {
 
     this.prevPos = start.pos;
     this.prevRot = start.rot;
-    this.subsystems = createSubsystems(def.subsystems, { world, robot: this });
+    this.subsystems = createSubsystems(def.subsystems, { world, robot: this, showcase });
+    // A part turned any way reaches up as far as half its diagonal.
+    const partTop = (part: PartView) =>
+      part.position.y + this.rig.rideHeight + (part.yaw || part.pitch || part.roll ? Math.hypot(...part.size) / 2 : part.size[1] / 2);
+    this.fullHeight = Math.max(
+      this.rig.rideHeight + hy,
+      ...this.subsystems.map((subsystem) => subsystem.fullHeight?.() ?? Math.max(0, ...subsystem.parts.map(partTop))),
+    );
   }
 
   /** Remembers the current pose, then applies this step's drive forces and runs the subsystems. */
@@ -216,7 +236,7 @@ export class SimRobot {
     this.humanDropHeld = input.humanDrop;
     const rot = this.rotation();
     const drivetrain = this.drivetrain();
-    const drive = this.aimedInput(sim, input);
+    const drive = this.alignedInput(sim, this.aimedInput(sim, input));
     const commands =
       drivetrain.type === 'swerve'
         ? swerveCommands(drivetrain, drive, {
@@ -251,6 +271,84 @@ export class SimRobot {
       return { ...input, driveX: 0, turn: clamp(-rate / fastest, -1, 1) };
     }
     return input;
+  }
+
+  /**
+   * Where the robot should be to place coral on the nearest face of its own
+   * reef: turned so the side it places coral toward faces the face (or when
+   * it can place toward either, whichever needs the smaller turn), its bumpers
+   * on that side just off the trough (or further off, when its coral is held
+   * further out at the chosen level), and sideways so its coral is in line
+   * with the face's left or right branch. Null when the game has no reef or
+   * the robot has no end effector.
+   */
+  alignTarget(sim: SimWorld, side: -1 | 1): { x: number; z: number; yaw: number } | null {
+    const faces = (sim.game.reefFaces ?? []).filter((face) => face.alliance === this.alliance);
+    const effector = this.subsystems.find((subsystem) => subsystem.type === 'manipulator') as
+      | { lateral?: number; standoff?: number; branchShift?: number; alignSide?: 'front' | 'back' | null }
+      | undefined;
+    if (faces.length === 0 || !effector) return null;
+    const at = this.position();
+    const face = faces.reduce((best, other) =>
+      Math.hypot(other.x - at.x, other.z - at.z) < Math.hypot(best.x - at.x, best.z - at.z) ? other : best,
+    );
+    // The face's right, as seen facing it.
+    const right = { x: face.out.z, z: -face.out.x };
+    // Facing the reef, forward, (cos yaw, -sin yaw), points back along the face's outward direction; backing onto it, along it.
+    const facingYaw = Math.atan2(face.out.z, -face.out.x);
+    const backingYaw = Math.atan2(-face.out.z, face.out.x);
+    const closer = Math.abs(wrapAngle(backingYaw - this.heading())) < Math.abs(wrapAngle(facingYaw - this.heading())) ? 'back' : 'front';
+    const toward = effector.alignSide === undefined ? 'front' : (effector.alignSide ?? closer);
+    const outline = outlineOf(this.def.chassis);
+    const lateral = effector.lateral ?? 0;
+    const off = REEF_GAP + (toward === 'front' ? outline.front : outline.back) + (effector.standoff ?? 0);
+    // Backing onto the face, the robot's right is the face's left. At L1 a coral that would hit the branch's post goes down beside it.
+    const across = side * (face.branchOffset + (effector.branchShift ?? 0)) + (toward === 'front' ? -lateral : lateral);
+    return {
+      x: face.x + face.out.x * off + right.x * across,
+      z: face.z + face.out.z * off + right.z * across,
+      yaw: toward === 'front' ? facingYaw : backingYaw,
+    };
+  }
+
+  /**
+   * While an align key is held, the robot drives itself to line up on the
+   * nearest left or right branch, in place of the driver's sticks, whether or
+   * not that branch already has coral on it. A tank drive only turns to face the reef.
+   */
+  private alignedInput(sim: SimWorld, input: DriverInput): DriverInput {
+    if (this.climbing || input.alignLeft === input.alignRight) return input;
+    const target = this.alignTarget(sim, input.alignLeft ? -1 : 1);
+    if (!target) return input;
+    const drivetrain = this.drivetrain();
+    const at = this.position();
+    const turnError = wrapAngle(target.yaw - this.heading());
+    if (drivetrain.type !== 'swerve') {
+      const fastest = (2 * (drivetrain.turnScale ?? 0.6) * drivetrain.maxSpeed) / drivetrain.trackWidth;
+      return { ...input, turn: clamp((-ALIGN_TURN_GAIN * turnError) / fastest, -1, 1) };
+    }
+    // Head straight for the spot, slowing as it gets close.
+    const top = drivetrain.maxSpeed * ALIGN_SPEED_SHARE;
+    let vx = (target.x - at.x) * ALIGN_GAIN;
+    let vz = (target.z - at.z) * ALIGN_GAIN;
+    const speed = Math.hypot(vx, vz);
+    if (speed > top) {
+      vx *= top / speed;
+      vz *= top / speed;
+    }
+    const turn = clamp((-ALIGN_TURN_GAIN * turnError) / drivetrain.maxAngularSpeed, -1, 1);
+    if (this.fieldCentric) {
+      const sign = this.alliance === 'blue' ? 1 : -1;
+      return { ...input, driveY: vx / (sign * drivetrain.maxSpeed), driveX: vz / (sign * drivetrain.maxSpeed), turn };
+    }
+    const forward = rotate(this.rotation(), v3(1, 0, 0));
+    const right = rotate(this.rotation(), v3(0, 0, 1));
+    return {
+      ...input,
+      driveY: (vx * forward.x + vz * forward.z) / drivetrain.maxSpeed,
+      driveX: (vx * right.x + vz * right.z) / drivetrain.maxSpeed,
+      turn,
+    };
   }
 
   /** The drivetrain as it drives right now: faster or quicker to turn while a power-up boosts it. */
@@ -336,13 +434,30 @@ export class SimRobot {
    * whenever the number of pieces held changes.
    */
   private carry(sim: SimWorld): void {
-    if (this.held.length === this.massFor) return;
+    // A raised elevator lifts the centre of mass, making the robot top-heavy and easier to tip.
+    const lift = this.subsystems.reduce((total, subsystem) => total + (subsystem.comLift?.() ?? 0), 0);
+    if (this.held.length === this.massFor && Math.abs(lift - this.liftFor) < 0.01) return;
     this.massFor = this.held.length;
+    this.liftFor = lift;
     const { mass, com, inertia } = this.emptyMass;
     const load = this.held.reduce((total, piece) => total + (sim.pieces.masses[piece] ?? 0), 0);
     // The fuel is spread through the robot much as its own weight is, so it adds inertia in the same proportion.
     const grow = (mass + load) / mass;
-    this.body.setAdditionalMassProperties(mass + load, com, scale(inertia, grow), { x: 0, y: 0, z: 0, w: 1 }, true);
+    this.body.setAdditionalMassProperties(mass + load, v3(com.x, com.y + lift, com.z), scale(inertia, grow), { x: 0, y: 0, z: 0, w: 1 }, true);
+  }
+
+  /** A point in the field, in the robot's own space: x forward, y up, z to its right. */
+  toLocal(point: Vec3): Vec3 {
+    return rotate(conjugate(this.rotation()), sub(point, this.position()));
+  }
+
+  /** How high above its centre the robot's highest part reaches right now. */
+  reachHeight(): number {
+    let top = this.half.y;
+    for (const subsystem of this.subsystems) {
+      for (const part of subsystem.parts) if (part.visible) top = Math.max(top, part.position.y + part.size[1] / 2);
+    }
+    return top;
   }
 
   /** How many game pieces the robot can hold right now. */
