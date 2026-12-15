@@ -43,8 +43,8 @@ export function Home() {
         </button>
       </nav>
       <div className="home-menu">
-        <p className="eyebrow">Robot driving simulator</p>
-        <h1>{gameTitle ? `${gameTitle} Drive Practice` : 'Drive Practice'}</h1>
+        <p className="eyebrow">{gameTitle ? `${gameTitle} robot driving simulator` : 'Robot driving simulator'}</p>
+        <h1>Driverstation+</h1>
         {ENTRIES.map((entry) => (
           <button
             key={entry.label}

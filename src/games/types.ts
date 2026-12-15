@@ -187,7 +187,7 @@ export interface GameDefinition {
   id: string;
   name: string;
   description?: string;
-  /** The game's short name, shown before "Drive Practice" on the main menu, such as REBUILT. */
+  /** The game's short name, shown on the main menu above the title, such as REBUILT. */
   title?: string;
   /** The season the game is from, or how it is used, for the Change game screen. */
   season?: string;
