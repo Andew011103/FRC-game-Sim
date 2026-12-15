@@ -1,6 +1,9 @@
+import { useCallback, useState } from 'react';
 import { GAMES } from '../games';
 import type { GameDefinition, PieceCard } from '../games/types';
+import { BIOCORE_CARD, markRevealSeen } from './biocore';
 import { useGame } from './store';
+import { TextCrawl } from './TextCrawl';
 
 /** A game as its card shows it: its short name, its year if it has one, and its game pieces. */
 interface CardGame {
@@ -37,6 +40,9 @@ export function ChangeGame() {
     setGameId(id);
     setScreen('home');
   };
+  // BIOCORE is only a prank: choosing it plays its "reveal", then comes back here.
+  const [revealing, setRevealing] = useState(false);
+  const endReveal = useCallback(() => setRevealing(false), []);
 
   return (
     <div className="screen">
@@ -63,6 +69,16 @@ export function ChangeGame() {
               {game.id === gameId && <span className="game-card-tag">Playing</span>}
             </button>
           ))}
+          <button
+            className="card game-card"
+            onClick={() => {
+              markRevealSeen();
+              setRevealing(true);
+            }}
+          >
+            <GameCardBody game={BIOCORE_CARD} />
+            <span className="game-card-tag">New</span>
+          </button>
           {UPCOMING.map((game) => (
             <button key={game.id} className="card game-card upcoming" disabled title="Not playable yet">
               <GameCardBody game={game} />
@@ -71,6 +87,7 @@ export function ChangeGame() {
           ))}
         </div>
       </div>
+      {revealing && <TextCrawl onDone={endReveal} />}
     </div>
   );
 }
@@ -90,8 +107,15 @@ function GameCardBody({ game }: { game: CardGame }) {
   );
 }
 
-/** A simple flat drawing of a game piece: a plain ball, or a tube lying aslant with its open end showing. */
+/** A simple flat drawing of a game piece: a plain ball, a tube lying aslant with its open end showing, or a plain football lying aslant. */
 function PieceDrawing({ piece }: { piece: PieceCard }) {
+  if (piece.shape === 'football') {
+    return (
+      <svg className="game-piece-drawing" viewBox="0 0 100 100" role="img" aria-label={piece.name}>
+        <path transform="rotate(-35 50 50)" d="M8 50 C13 15, 87 15, 92 50 C87 85, 13 85, 8 50 Z" fill={piece.color} />
+      </svg>
+    );
+  }
   if (piece.shape === 'tube') {
     return (
       <svg className="game-piece-drawing" viewBox="0 0 100 100" role="img" aria-label={piece.name}>

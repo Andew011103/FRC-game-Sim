@@ -1296,6 +1296,143 @@ button.fold {
   color: var(--bg);
   background: var(--accent);
 }
+/* BIOCORE's game reveal: an opening text crawl over everything. */
+.crawl-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  overflow: hidden;
+  background: #000;
+  cursor: none;
+  perspective: 400px;
+  font-family: 'News Gothic MT', 'Franklin Gothic Medium', 'Arial Narrow', Arial, sans-serif;
+}
+.crawl-stars {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  border-radius: 50%;
+}
+/* The crawl fades into the stars by the middle of the screen. */
+.crawl-stage::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 64vh;
+  background: linear-gradient(#000 74%, transparent);
+  pointer-events: none;
+}
+.crawl-opener {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(80vw, 15em);
+  margin: 0;
+  transform: translate(-50%, -50%);
+  color: #4bd5ee;
+  font-size: clamp(20px, 2.6vw, 44px);
+  line-height: 1.4;
+  opacity: 0;
+  animation: crawl-opener 5.2s ease-in-out 0.8s forwards;
+}
+.crawl-logo {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 2;
+  color: #000;
+  -webkit-text-stroke: 0.025em #f2cf09;
+  font-family: 'Arial Black', 'Helvetica Neue', Arial, sans-serif;
+  font-size: 19vw;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(1.4);
+  animation: crawl-logo 9s cubic-bezier(0.2, 0.6, 0.5, 1) forwards;
+}
+.crawl-plane {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: min(21.3em, 96vw);
+  font-size: clamp(26px, 4.3vw, 82px);
+  transform-origin: 50% 100%;
+  transform: translateX(-50%) rotateX(25deg);
+}
+.crawl-content {
+  color: #f2cf09;
+  font-weight: 700;
+  line-height: 1.45;
+  letter-spacing: 0.02em;
+  text-align: justify;
+}
+.crawl-content p {
+  margin: 0 0 1.2em;
+}
+.crawl-content section {
+  margin-bottom: 1.4em;
+}
+.crawl-episode,
+.crawl-title,
+.crawl-chapter {
+  color: #f2cf09;
+  text-align: center;
+}
+/* Headings drawn tall and narrow. */
+.crawl-tall {
+  display: inline-block;
+  transform: scaleY(1.6);
+  transform-origin: 50% 50%;
+}
+.crawl-content .crawl-episode {
+  margin: 0 0 0.3em;
+}
+.crawl-title {
+  margin: 0.3em 0 1.3em;
+  font-size: 1.7em;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+.crawl-chapter {
+  margin: 0.2em 0 0.7em;
+  font-size: 1em;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.crawl-skip {
+  position: absolute;
+  right: 18px;
+  bottom: 12px;
+  z-index: 3;
+  margin: 0;
+  color: rgba(255, 255, 255, 0.45);
+  font-family: system-ui, sans-serif;
+  font-size: 12px;
+  animation: crawl-skip 4s ease forwards;
+}
+@keyframes crawl-opener {
+  0% { opacity: 0; }
+  15%, 80% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes crawl-logo {
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(1.4); }
+  85% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(0.02); }
+}
+@keyframes crawl-climb {
+  from { transform: translateY(var(--crawl-from)); }
+  to { transform: translateY(var(--crawl-to)); }
+}
+@keyframes crawl-skip {
+  0%, 70% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
 .game-card.upcoming .game-card-tag {
   color: var(--text);
   background: var(--border);
@@ -1303,6 +1440,16 @@ button.fold {
 .home-button .note {
   font-size: 12px;
   font-weight: 400;
+}
+
+.home-new {
+  align-self: center;
+  padding: 2px 9px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 999px;
+  color: var(--bg);
+  background: var(--accent);
 }
 
 /* Slider and dropdown */

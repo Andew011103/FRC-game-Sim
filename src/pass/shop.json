@@ -24,6 +24,70 @@
       }
     },
     {
+      "price": 59,
+      "reward": {
+        "type": "skin",
+        "id": "shop-skin-the-alpha-dogs-mxog34om",
+        "name": "The Alpha Dogs 2.0",
+        "robotId": "the-alpha-dogs",
+        "color": "#666666",
+        "recolors": [
+          {
+            "color": "#545454"
+          },
+          {
+            "color": "#545454"
+          },
+          {
+            "color": "#bababa"
+          },
+          {
+            "color": "#242424"
+          },
+          {
+            "color": "#bababa"
+          }
+        ],
+        "extras": [
+          {
+            "type": "structure",
+            "x": 0,
+            "bottom": 0.21000000000000002,
+            "z": 0,
+            "yaw": 45,
+            "pitch": 0,
+            "roll": 0,
+            "sizeX": 0.28,
+            "sizeZ": 0.28,
+            "sizeY": 0.54,
+            "color": "#454545",
+            "solid": false
+          },
+          {
+            "type": "structure",
+            "x": 0,
+            "bottom": 0.21000000000000002,
+            "z": 0,
+            "yaw": 0,
+            "pitch": 0,
+            "roll": 0,
+            "sizeX": 0.19,
+            "sizeZ": 0.19,
+            "sizeY": 0.58,
+            "color": "#454545",
+            "solid": false
+          }
+        ],
+        "pieceEffect": {
+          "kind": "glow",
+          "color": "alliance",
+          "fuelColor": 0,
+          "glow": 0.8,
+          "intensity": 1.1
+        }
+      }
+    },
+    {
       "price": 89,
       "reward": {
         "type": "nameColor",
@@ -248,193 +312,205 @@
           },
           null,
           null,
+          null,
           null
         ],
         "extras": [
           {
             "type": "structure",
             "x": 0.07,
-            "z": -0.4,
             "bottom": 0.51,
+            "z": -0.4,
+            "yaw": 0,
+            "pitch": 0,
+            "roll": 0,
             "sizeX": 0.52,
             "sizeZ": 0.04,
             "sizeY": 0.02,
             "color": "#398b9d",
-            "yaw": 0,
-            "pitch": 0,
-            "roll": 0,
             "solid": false
           },
           {
             "type": "structure",
             "x": 0.07,
+            "bottom": 0.21,
             "z": -0.41,
-            "bottom": 0.21,
+            "yaw": 0,
+            "pitch": 0,
+            "roll": 0,
             "sizeX": 0.52,
             "sizeZ": 0.02,
             "sizeY": 0.02,
             "color": "#398b9d",
-            "yaw": 0,
-            "pitch": 0,
-            "roll": 0,
             "solid": false
           },
           {
             "type": "structure",
             "x": -0.17,
+            "bottom": 0.21,
             "z": -0.4,
-            "bottom": 0.21,
+            "yaw": 0,
+            "pitch": 0,
+            "roll": 0,
             "sizeX": 0.05,
             "sizeZ": 0.04,
             "sizeY": 0.32,
             "color": "#398b9d",
-            "yaw": 0,
-            "pitch": 0,
-            "roll": 0,
             "solid": false
           },
           {
             "type": "structure",
             "x": -0.17,
-            "z": 0.4,
             "bottom": 0.21,
+            "z": 0.4,
+            "yaw": 0,
+            "pitch": 0,
+            "roll": 0,
             "sizeX": 0.05,
             "sizeZ": 0.04,
             "sizeY": 0.32,
             "color": "#398b9d",
-            "yaw": 0,
-            "pitch": 0,
-            "roll": 0,
             "solid": false
           },
           {
             "type": "structure",
             "x": 0.07,
-            "z": 0.4,
             "bottom": 0.51,
+            "z": 0.4,
+            "yaw": 0,
+            "pitch": 0,
+            "roll": 0,
             "sizeX": 0.52,
             "sizeZ": 0.04,
             "sizeY": 0.02,
             "color": "#398b9d",
-            "yaw": 0,
-            "pitch": 0,
-            "roll": 0,
             "solid": false
           },
           {
             "type": "structure",
             "x": 0.07,
-            "z": 0.41,
             "bottom": 0.21,
+            "z": 0.41,
+            "yaw": 0,
+            "pitch": 0,
+            "roll": 0,
             "sizeX": 0.52,
             "sizeZ": 0.02,
             "sizeY": 0.02,
             "color": "#398b9d",
-            "yaw": 0,
-            "pitch": 0,
-            "roll": 0,
             "solid": false
           },
           {
             "type": "structure",
             "x": -0.25,
-            "z": 0.33,
             "bottom": 0.2,
-            "sizeX": 0.2,
-            "sizeZ": 0.05,
-            "sizeY": 0.33,
-            "color": "#398b9d",
+            "z": 0.33,
             "yaw": 135,
             "pitch": 0,
             "roll": 0,
+            "sizeX": 0.2,
+            "sizeZ": 0.05,
+            "sizeY": 0.33,
+            "color": "#398b9d",
             "solid": false
           },
           {
             "type": "structure",
             "x": -0.25,
-            "z": -0.33,
             "bottom": 0.2,
+            "z": -0.33,
+            "yaw": 45,
+            "pitch": 0,
+            "roll": 0,
             "sizeX": 0.2,
             "sizeZ": 0.05,
             "sizeY": 0.33,
             "color": "#398b9d",
-            "yaw": 45,
-            "pitch": 0,
-            "roll": 0,
             "solid": false
           },
           {
             "type": "structure",
             "x": -0.32,
-            "z": 0,
             "bottom": 0.51,
+            "z": 0,
+            "yaw": 0,
+            "pitch": 0,
+            "roll": 0,
             "sizeX": 0.04,
             "sizeZ": 0.54,
             "sizeY": 0.02,
             "color": "#398b9d",
-            "yaw": 0,
-            "pitch": 0,
-            "roll": 0,
             "solid": false
           },
           {
             "type": "structure",
             "x": -0.33,
+            "bottom": 0.21,
             "z": 0.25,
-            "bottom": 0.21,
+            "yaw": 0,
+            "pitch": 0,
+            "roll": 0,
             "sizeX": 0.02,
             "sizeZ": 0.05,
             "sizeY": 0.32,
             "color": "#398b9d",
-            "yaw": 0,
-            "pitch": 0,
-            "roll": 0,
             "solid": false
           },
           {
             "type": "structure",
             "x": -0.33,
-            "z": -0.25,
             "bottom": 0.21,
+            "z": -0.25,
+            "yaw": 0,
+            "pitch": 0,
+            "roll": 0,
             "sizeX": 0.02,
             "sizeZ": 0.05,
             "sizeY": 0.32,
             "color": "#398b9d",
-            "yaw": 0,
-            "pitch": 0,
-            "roll": 0,
             "solid": false
           },
           {
             "type": "led",
-            "x": -0.22,
-            "z": 0,
+            "x": -0.17,
             "bottom": 0.51,
+            "z": 0,
+            "yaw": 0,
+            "pitch": 30,
+            "roll": 0,
             "sizeX": 0.02,
-            "sizeZ": 0.66,
+            "sizeZ": 0.74,
             "sizeY": 0.02,
             "color": "#000000",
-            "yaw": 0,
-            "pitch": 0,
-            "roll": 0,
             "idleColor": "#00eb00",
-            "idlePattern": "pulse",
+            "idlePattern": "solid",
             "idleAccent": "#ffffff",
-            "shootingColor": "#00eb00",
-            "shootingPattern": "solid",
-            "shootingAccent": "#ffffff",
-            "movingColor": "#00eb00",
-            "movingPattern": "solid",
-            "movingAccent": "#ffffff",
-            "passingColor": "#fffc9e",
-            "passingPattern": "solid",
-            "passingAccent": "#ffffff",
-            "blockingColor": "#ef4444",
-            "blockingPattern": "flash",
-            "blockingAccent": "#ffffff",
-            "climbingColor": "#a855f7",
-            "climbingPattern": "pulse",
-            "climbingAccent": "#ffffff"
+            "conditions": [
+              {
+                "when": "climbing",
+                "color": "#a855f7",
+                "pattern": "pulse",
+                "accent": "#ffffff"
+              },
+              {
+                "when": "blocking",
+                "color": "#ef4444",
+                "pattern": "flash",
+                "accent": "#ffffff"
+              },
+              {
+                "when": "endgame",
+                "color": "#8a14ff",
+                "pattern": "solid",
+                "accent": "#ffffff"
+              },
+              {
+                "when": "inactive",
+                "color": "#fffc9e",
+                "pattern": "solid",
+                "accent": "#ffffff"
+              }
+            ]
           }
         ]
       }
@@ -452,7 +528,7 @@
             "color": "#2b2b2c"
           },
           {
-            "color": "#1a1a1a"
+            "color": "#000000"
           },
           {
             "color": "#121212"
@@ -462,72 +538,106 @@
           {
             "type": "led",
             "x": -0.32,
-            "z": 0.12,
             "bottom": 0.24,
+            "z": 0.12,
+            "yaw": 0,
+            "pitch": 0,
+            "roll": 0,
             "sizeX": 0.03,
             "sizeZ": 0.03,
             "sizeY": 0.28,
             "color": "#ff0000",
-            "yaw": 0,
-            "pitch": 0,
-            "roll": 0,
             "idleColor": "#ff0000",
             "idlePattern": "bounce",
             "idleAccent": "#000000",
-            "shootingColor": "#ffea00",
-            "shootingPattern": "flash",
-            "shootingAccent": "#ffffff",
-            "movingColor": "#ffea00",
-            "movingPattern": "flash",
-            "movingAccent": "#ffffff",
-            "passingColor": "#ee00ff",
-            "passingPattern": "flash",
-            "passingAccent": "#ffffff",
-            "blockingColor": "#ef4444",
-            "blockingPattern": "flash",
-            "blockingAccent": "#ffffff",
-            "climbingColor": "#a855f7",
-            "climbingPattern": "pulse",
-            "climbingAccent": "#ffffff"
+            "conditions": [
+              {
+                "when": "climbing",
+                "color": "#a855f7",
+                "pattern": "pulse",
+                "accent": "#ffffff"
+              },
+              {
+                "when": "blocking",
+                "color": "#ef4444",
+                "pattern": "flash",
+                "accent": "#ffffff"
+              },
+              {
+                "when": "passing",
+                "color": "#ee00ff",
+                "pattern": "flash",
+                "accent": "#ffffff"
+              },
+              {
+                "when": "moving",
+                "color": "#ffea00",
+                "pattern": "flash",
+                "accent": "#ffffff"
+              },
+              {
+                "when": "shooting",
+                "color": "#ffea00",
+                "pattern": "flash",
+                "accent": "#ffffff"
+              }
+            ]
           },
           {
             "type": "led",
             "x": -0.32,
-            "z": -0.12,
             "bottom": 0.24,
+            "z": -0.12,
+            "yaw": 0,
+            "pitch": 0,
+            "roll": 0,
             "sizeX": 0.03,
             "sizeZ": 0.03,
             "sizeY": 0.28,
             "color": "#ff0000",
-            "yaw": 0,
-            "pitch": 0,
-            "roll": 0,
             "idleColor": "#ff0000",
             "idlePattern": "bounce",
             "idleAccent": "#000000",
-            "shootingColor": "#ffea00",
-            "shootingPattern": "flash",
-            "shootingAccent": "#ffffff",
-            "movingColor": "#ffea00",
-            "movingPattern": "flash",
-            "movingAccent": "#ffffff",
-            "passingColor": "#ee00ff",
-            "passingPattern": "flash",
-            "passingAccent": "#ffffff",
-            "blockingColor": "#ef4444",
-            "blockingPattern": "flash",
-            "blockingAccent": "#ffffff",
-            "climbingColor": "#a855f7",
-            "climbingPattern": "pulse",
-            "climbingAccent": "#ffffff"
+            "conditions": [
+              {
+                "when": "climbing",
+                "color": "#a855f7",
+                "pattern": "pulse",
+                "accent": "#ffffff"
+              },
+              {
+                "when": "blocking",
+                "color": "#ef4444",
+                "pattern": "flash",
+                "accent": "#ffffff"
+              },
+              {
+                "when": "passing",
+                "color": "#ee00ff",
+                "pattern": "flash",
+                "accent": "#ffffff"
+              },
+              {
+                "when": "moving",
+                "color": "#ffea00",
+                "pattern": "flash",
+                "accent": "#ffffff"
+              },
+              {
+                "when": "shooting",
+                "color": "#ffea00",
+                "pattern": "flash",
+                "accent": "#ffffff"
+              }
+            ]
           }
         ],
         "pieceEffect": {
           "kind": "comet",
           "color": "alliance",
           "fuelColor": 0,
-          "glow": 0.6,
-          "intensity": 1.4
+          "glow": 0.4,
+          "intensity": 1.2
         }
       }
     },

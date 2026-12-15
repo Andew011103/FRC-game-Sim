@@ -179,7 +179,7 @@ export interface GameRules {
 /** A game piece as the Change game screen draws it: its name, and a simple shape in its color. */
 export interface PieceCard {
   name: string;
-  shape: 'ball' | 'tube';
+  shape: 'ball' | 'tube' | 'football';
   color: string;
 }
 

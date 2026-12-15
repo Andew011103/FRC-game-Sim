@@ -1,14 +1,17 @@
 import { accountsAvailable } from '../account/account';
+import { useState } from 'react';
 import { findGame } from '../games';
+import { revealSeen } from './biocore';
 import { useGame, type Screen } from './store';
 
 /** What each button on the first screen leads to. Null means it is not built yet. */
-const ENTRIES: { label: string; screen: Screen | null; note?: string }[] = [
+const ENTRIES: { label: string; screen: Screen | null; note?: string; fresh?: boolean }[] = [
   { label: 'Singleplayer', screen: 'singleplayer' },
   { label: 'Multiplayer', screen: 'multiplayer' },
   { label: 'Leaderboard', screen: 'leaderboard' },
   { label: 'Changelog', screen: 'changelog' },
-  { label: 'Change game', screen: 'games' },
+  // Marked New until the player has found BIOCORE there.
+  { label: 'Change game', screen: 'games', fresh: true },
   { label: 'Settings', screen: 'settings' },
 ];
 
@@ -23,6 +26,7 @@ export function Home() {
   const gameTitle = findGame(useGame((state) => state.gameId)).title;
   // Without an account linked, the player button leads to signing in instead.
   const signedOut = accountsAvailable && !account;
+  const [seen] = useState(revealSeen);
 
   return (
     <div className="home">
@@ -54,6 +58,7 @@ export function Home() {
           >
             <span>{entry.label}</span>
             {entry.note && <span className="note">{entry.note}</span>}
+            {entry.fresh && !seen && <span className="home-new">New</span>}
           </button>
         ))}
       </div>

@@ -734,6 +734,169 @@
         "glow": 0.6,
         "intensity": 0.4
       }
+    },
+    {
+      "type": "skin",
+      "id": "champion-deep-space-robotics-mxoezqq5",
+      "name": "Deep-Space Robotics Champion",
+      "robotId": "deep-space-robotics",
+      "color": "#0a0a0a",
+      "recolors": [
+        {
+          "color": "#1a1a1a"
+        },
+        {
+          "color": "#050505",
+          "netColor": "#ffc72e"
+        },
+        {
+          "color": "#1c1c1c"
+        }
+      ],
+      "extras": [
+        {
+          "type": "structure",
+          "x": -0.18,
+          "bottom": 0.19,
+          "z": 0,
+          "yaw": 0,
+          "pitch": 0,
+          "roll": 0,
+          "sizeX": 0.27,
+          "sizeZ": 0.47,
+          "sizeY": 0.33,
+          "color": "#ffd129",
+          "solid": false
+        },
+        {
+          "type": "led",
+          "x": -0.04,
+          "bottom": 0.5,
+          "z": 0,
+          "yaw": 0,
+          "pitch": 0,
+          "roll": 0,
+          "sizeX": 0.03,
+          "sizeZ": 0.46,
+          "sizeY": 0.03,
+          "color": "#2563eb",
+          "idleColor": "#00ffff",
+          "idlePattern": "breathe",
+          "idleAccent": "#ffffff",
+          "conditions": [
+            {
+              "when": "shooting",
+              "color": "#0032ff",
+              "pattern": "pulse",
+              "accent": "#ffffff"
+            },
+            {
+              "when": "endgame",
+              "color": "#9516fe",
+              "pattern": "bounce",
+              "accent": "#c886fe"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "skin",
+      "id": "champion-citrus-circuits-mxofe7pf",
+      "name": "Citrus Circuits Champion",
+      "robotId": "citrus-circuits",
+      "color": "#121212",
+      "recolors": [
+        {
+          "color": "#121212"
+        },
+        {
+          "color": "#121212"
+        },
+        {
+          "color": "#292929"
+        },
+        {
+          "color": "#ffcf24"
+        },
+        {
+          "color": "#121212"
+        },
+        {
+          "color": "#ffcf24"
+        }
+      ],
+      "extras": [
+        {
+          "type": "structure",
+          "x": -0.28,
+          "bottom": 0.22,
+          "z": 0,
+          "yaw": 0,
+          "pitch": 0,
+          "roll": 0,
+          "sizeX": 0.19,
+          "sizeZ": 0.73,
+          "sizeY": 0.29,
+          "color": "#ffcf24",
+          "solid": false
+        },
+        {
+          "type": "led",
+          "x": -0.18,
+          "bottom": 0.51,
+          "z": 0,
+          "yaw": 0,
+          "pitch": 0,
+          "roll": 0,
+          "sizeX": 0.03,
+          "sizeZ": 0.72,
+          "sizeY": 0.03,
+          "color": "#c3ff42",
+          "idleColor": "#c3ff42",
+          "idlePattern": "pulse",
+          "idleAccent": "#ffffff",
+          "conditions": [
+            {
+              "when": "climbing",
+              "color": "#fff700",
+              "pattern": "strobe",
+              "accent": "#ffffff"
+            },
+            {
+              "when": "passing",
+              "color": "#c3ff42",
+              "pattern": "chase",
+              "accent": "#f9fd26"
+            },
+            {
+              "when": "shooting",
+              "color": "#c3ff42",
+              "pattern": "chase",
+              "accent": "#f9fd26"
+            },
+            {
+              "when": "auto",
+              "color": "#ff9500",
+              "pattern": "flash",
+              "accent": "#ffffff"
+            },
+            {
+              "when": "inactive",
+              "color": "#000000",
+              "pattern": "off",
+              "accent": "#ffffff"
+            }
+          ]
+        }
+      ],
+      "pieceEffect": {
+        "kind": "electric",
+        "color": "#c3ff42",
+        "fuelColor": 0.55,
+        "glow": 0.6,
+        "intensity": 0.8
+      }
     }
   ]
 }
