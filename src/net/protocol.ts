@@ -310,8 +310,8 @@ export function setupFromWire(value: unknown): MatchSetup | null {
 }
 
 const BUTTONS: (keyof DriverInput)[] = ['intake', 'outtake', 'shoot', 'deploy', 'block', 'climbUp', 'climbDown', 'powerUp'];
-/** REEFSCAPE's buttons, in a byte of their own: lining up on a branch, and the elevator's levels. */
-const MORE_BUTTONS: (keyof DriverInput)[] = ['alignLeft', 'alignRight', 'level1', 'level2', 'level3', 'level4'];
+/** More buttons, in a byte of their own: REEFSCAPE's lining up on a branch and elevator levels, and switching intakes. */
+const MORE_BUTTONS: (keyof DriverInput)[] = ['alignLeft', 'alignRight', 'level1', 'level2', 'level3', 'level4', 'switchIntake'];
 const STICKS = ['driveX', 'driveY', 'turn'] as const;
 /** The sticks, a byte of buttons, the driver's choices, and a second byte of buttons. */
 const INPUT_BYTES = 6;

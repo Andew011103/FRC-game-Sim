@@ -30,6 +30,7 @@ export function RobotSelect({ onWindows, onEffectWindows }: Props) {
   const robotId = useGame((state) => state.robotId);
   const setRobotId = useGame((state) => state.setRobotId);
   const customRobots = useGame((state) => state.customRobots);
+  const deleteRobot = useGame((state) => state.deleteRobot);
   const alliance = useGame((state) => state.alliance);
   const setScreen = useGame((state) => state.setScreen);
   const menu = useGame((state) => state.menu);
@@ -69,6 +70,31 @@ export function RobotSelect({ onWindows, onEffectWindows }: Props) {
   );
   const stats = robotStats(picked);
 
+  /**
+   * On the copy of the game run from this computer only: deletes the picked
+   * robot. One the player made goes for good; an official one, such as one saved
+   * with "Save as official" by mistake, has its file moved to robot-trash/.
+   */
+  const removePicked = async () => {
+    const robot = pickedBase;
+    const official = robot.official === true;
+    const warning = official
+      ? `Delete the official robot "${robot.name}"? Its file, src/robots/builtin/${robot.id}.json, is moved to robot-trash/.`
+      : `Delete "${robot.name}"? This can't be undone.`;
+    if (!window.confirm(warning)) return;
+    const next = robots.find((other) => other.id !== robot.id);
+    if (official) {
+      const reply = await fetch(`/__official-robot?id=${encodeURIComponent(robot.id)}`, { method: 'DELETE' }).catch(() => null);
+      if (!reply?.ok) {
+        window.alert(`Could not delete ${robot.id}.json.`);
+        return;
+      }
+    } else {
+      deleteRobot(robot.id);
+    }
+    if (next) setRobotId(next.id);
+  };
+
   useEffect(() => {
     if (!ready) return;
     onWindows([
@@ -106,6 +132,11 @@ export function RobotSelect({ onWindows, onEffectWindows }: Props) {
               Number
             </button>
           </div>
+          {import.meta.env.DEV && (
+            <button className="small danger" title={`Delete ${pickedBase.name} (only on this computer's copy of the game)`} onClick={() => void removePicked()}>
+              Delete
+            </button>
+          )}
         </div>
       </header>
 

@@ -11,6 +11,7 @@ import {
   sideOr,
   sideShape,
   type PartView,
+  type Side,
   type Shape,
   type Subsystem,
   type SubsystemContext,
@@ -26,6 +27,8 @@ interface IntakeSettings extends Shape {
   outtake: boolean;
   outtakeDirection: OuttakeDirection;
   outtakeSpeed: number;
+  /** One of two or more intakes, usually on opposite sides, used one at a time: the switch-intake key swaps between them. */
+  switchable: boolean;
 }
 
 const DIRECTIONS: Record<Exclude<OuttakeDirection, 'away'>, Vec3> = {
@@ -55,12 +58,20 @@ class Intake implements Subsystem {
   private readonly range: number;
   /** Which way pieces leave when outtaking, in the robot's own space. */
   private readonly outDir: Vec3;
+  readonly switchable: boolean;
+  /** The side it takes pieces in on: whichever its box sits furthest toward. */
+  readonly intakeSide: Side;
+  private readonly robot: SubsystemEnv['robot'];
 
   constructor(
     private readonly settings: IntakeSettings,
     env: SubsystemEnv,
   ) {
+    this.robot = env.robot;
+    this.switchable = settings.switchable;
     this.center = shapeCenter(settings, env.robot);
+    this.intakeSide =
+      Math.abs(this.center.x) >= Math.abs(this.center.z) ? (this.center.x >= 0 ? 'front' : 'back') : this.center.z >= 0 ? 'right' : 'left';
     this.halfSize = v3(settings.sizeX / 2, settings.sizeY / 2, settings.sizeZ / 2);
     this.range = Math.hypot(Math.abs(this.center.x) + this.halfSize.x, Math.abs(this.center.z) + this.halfSize.z) + 0.3 + settings.reach;
     this.parts = [shapePart(settings, env.robot, { visible: false })];
@@ -76,7 +87,7 @@ class Intake implements Subsystem {
    * come out as a loose spray and not a single file.
    */
   private expel({ sim, robot }: SubsystemContext): void {
-    const piece = robot.takePiece();
+    const piece = robot.takePiece(sim);
     if (piece === undefined) return;
     const { center, halfSize, outDir } = this;
     const radius = sim.pieces.radii[piece];
@@ -107,6 +118,11 @@ class Intake implements Subsystem {
 
   step(ctx: SubsystemContext): void {
     const { sim, robot, input, dt } = ctx;
+    // One of a set used in turn works only while it is the one in use.
+    if (this.switchable && robot.intakeInUse() !== this) {
+      this.parts[0].visible = false;
+      return;
+    }
     const outtaking = input.outtake && this.settings.outtake;
     this.parts[0].visible = input.intake || outtaking;
     this.cooldown = Math.max(0, this.cooldown - dt);
@@ -123,9 +139,12 @@ class Intake implements Subsystem {
     const { center, halfSize, range } = this;
     // On a robot with a mechanism it passes pieces on to, such as an end effector, it takes only what that will take.
     const receivers = robot.subsystems.filter((subsystem) => subsystem.receives);
+    // Loose fuel already lying in the robot's own hopper is not picked up again.
+    const own = robot.physicalHoppers.length > 0 ? new Set(robot.held) : null;
 
     for (let i = 0; i < pieces.count; i++) {
-      if (pieces.heldBy[i] !== -1) continue;
+      // Gears go to a gear holder, which picks them up itself.
+      if (pieces.heldBy[i] !== -1 || pieces.shapes[i] === 'gear' || own?.has(i)) continue;
       const receiver = receivers.find((subsystem) => subsystem.receives!(pieces.shapes[i], pieces));
       if (receivers.length > 0 && !receiver) continue;
       const dx = pieces.cur[i * 3] - origin.x;
@@ -151,6 +170,12 @@ class Intake implements Subsystem {
     }
   }
 
+  /** How far out it is: one used in turn comes out with the side of the hopper that grows toward it. */
+  deployFraction(): number {
+    if (!this.switchable) return 0;
+    return Math.max(0, ...this.robot.subsystems.map((subsystem) => subsystem.outToward?.(this.intakeSide) ?? 0));
+  }
+
   reset(): void {
     this.cooldown = 0;
     this.parts[0].visible = false;
@@ -166,6 +191,12 @@ export const intakeSpec: SubsystemSpec = {
     ...inSection('Pickup', [
       { key: 'rate', label: 'Pickup rate', kind: 'number', default: 8, min: 1, max: 30, unit: 'pieces/s' },
       { key: 'reach', label: 'Pulls pieces in from', kind: 'number', default: 0.04, min: 0, max: 0.3, step: 0.01, unit: 'm away' },
+      {
+        key: 'switchable',
+        label: 'One of two intakes used in turn, such as one on each side: the switch-intake key swaps them, and the first listed is used to start',
+        kind: 'boolean',
+        default: false,
+      },
     ]),
     ...inSection('Outtake', [
     { key: 'outtake', label: 'Can outtake (push pieces back out)', kind: 'boolean', default: false },

@@ -143,8 +143,8 @@ export class SnapshotWriter {
       const z = Math.round(pieces.cur[k + 2] * MM);
       // A loose piece still in the air from a shot carries its shooter, for drawing its effect.
       const held = pieces.heldBy[i] === -1 && pieces.launchedBy[i] >= 0 ? LAUNCHED + pieces.launchedBy[i] : pieces.heldBy[i];
-      // A tube (coral) also goes with how it is turned: lying, standing on a branch, or tumbling.
-      const tube = pieces.shapes[i] === 'tube';
+      // A tube (coral) or a gear also goes with how it is turned: lying, standing on a branch or a peg, or tumbling.
+      const tube = pieces.shapes[i] !== 'ball';
       const q = i * 4;
       const turn = tube ? [0, 1, 2, 3].map((n) => Math.round(pieces.curRot[q + n] * QUAT)) : null;
       const same =
@@ -270,7 +270,7 @@ export class SnapshotReader {
       pieces.cur[i * 3 + 1] = i16() / MM;
       pieces.cur[i * 3 + 2] = i16() / MM;
       const q = i * 4;
-      if (pieces.shapes[i] === 'tube') {
+      if (pieces.shapes[i] !== 'ball') {
         const turn = rotation();
         const size = Math.hypot(turn.x, turn.y, turn.z, turn.w) || 1;
         pieces.curRot.set([turn.x / size, turn.y / size, turn.z / size, turn.w / size], q);
@@ -284,9 +284,12 @@ export class SnapshotReader {
     if (heldChanged || !this.started) {
       for (const robot of robots) robot.held.length = 0;
       for (let i = 0; i < pieces.count; i++) {
-        if (pieces.heldBy[i] >= 0) robots[pieces.heldBy[i]]?.held.push(i);
+        // A gear rides in its own holder, not with the fuel.
+        if (pieces.heldBy[i] >= 0 && pieces.shapes[i] !== 'gear') robots[pieces.heldBy[i]]?.held.push(i);
       }
     }
+    // Loose fuel in a robot's hopper is whatever lies in it now.
+    for (const robot of robots) robot.collectHeld(sim);
 
     this.tick = tick;
     this.started = true;

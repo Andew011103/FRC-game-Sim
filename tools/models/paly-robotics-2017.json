@@ -1,0 +1,63 @@
+{
+  "frame": [
+    [
+      0,
+      0,
+      1
+    ],
+    [
+      0,
+      1,
+      0
+    ],
+    [
+      -1,
+      0,
+      0
+    ]
+  ],
+  "origin": [
+    512,
+    553,
+    915.5
+  ],
+  "skip": [
+    "8VEX-2016-P-xxx-Pneumatic Control Module",
+    "8-2017-A-500-DetailedBumperMainAssem"
+  ],
+  "proxy": [
+    "8VEX-2017-P-109-Colson",
+    "8VEX-2017-P-121-Colson"
+  ],
+  "tolerance": 3,
+  "maxSegments": 14,
+  "minSegments": 5,
+  "minCurved": 30,
+  "minHole": 25,
+  "minSolid": 50,
+  "minFace": 8,
+  "groups": {
+    "forklift": [
+      "8-2017-A-230-Forklift"
+    ]
+  },
+  "regions": {
+    "spatula": {
+      "from": [
+        "forklift"
+      ],
+      "box": [
+        [
+          0.125,
+          0,
+          -0.35
+        ],
+        [
+          0.6,
+          0.145,
+          0.35
+        ]
+      ]
+    }
+  }
+}

@@ -539,6 +539,385 @@ kbd {
   }
 }
 
+/* STEAMWORKS's score bar, after the 2017 audience display: a parchment band, red on the left. Its colors are the display's own. */
+
+.scorebar17 {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 70px;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 10px;
+  padding: 0 10px;
+  color: #1a1209;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 60% 120% at 50% 30%, rgba(255, 246, 226, 0.6), rgba(255, 246, 226, 0) 70%),
+    repeating-linear-gradient(100deg, rgba(110, 70, 30, 0.06) 0 2px, rgba(110, 70, 30, 0) 2px 9px),
+    linear-gradient(180deg, #e9d3ab 0%, #d8b887 60%, #c39d68 100%);
+  border-bottom: 2px solid #6b4a26;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+}
+
+/* Each side keeps to the middle; blue's is the mirror of red's. */
+.scorebar17-side {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+
+.scorebar17-side.blue {
+  flex-direction: row-reverse;
+}
+
+.scorebar17-badge {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border: 2px solid #7a1a08;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ff8a63, #ec4a2a 55%, #b8301a);
+  box-shadow:
+    inset 0 0 0 2px rgba(255, 255, 255, 0.35),
+    0 1px 3px rgba(0, 0, 0, 0.45);
+}
+
+.scorebar17-side.blue .scorebar17-badge {
+  border-color: #0b2f63;
+  background: radial-gradient(circle at 35% 30%, #6ab0ff, #1f74d2 55%, #13529c);
+}
+
+.scorebar17-badge svg {
+  width: 64%;
+  height: 64%;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35));
+}
+
+/* The counts sit on the corner nearest the middle. */
+.scorebar17-count {
+  position: absolute;
+  bottom: -3px;
+  right: -5px;
+  display: grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 5px;
+  border: 2px solid #1a1209;
+  border-radius: 999px;
+  font-size: 15px;
+  line-height: 1;
+  color: #111111;
+  background: #ffffff;
+}
+
+.scorebar17-side.blue .scorebar17-count {
+  right: auto;
+  left: -5px;
+}
+
+.scorebar17-boiler {
+  position: relative;
+  flex: none;
+  width: 62px;
+  height: 62px;
+}
+
+.scorebar17-boiler svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.scorebar17-boiler .scorebar17-count {
+  bottom: 0;
+  right: 0;
+  min-width: 26px;
+  height: 20px;
+  border-radius: 4px;
+}
+
+.scorebar17-side.blue .scorebar17-boiler .scorebar17-count {
+  left: 0;
+}
+
+.scorebar17-disc {
+  fill: #ec4a2a;
+  stroke: #7a1a08;
+  stroke-width: 1.5;
+}
+
+.scorebar17-side.blue .scorebar17-disc {
+  fill: #1f74d2;
+  stroke: #0b2f63;
+}
+
+.scorebar17-ring circle {
+  fill: #ffffff;
+  stroke: #5a4128;
+  stroke-width: 1.2;
+}
+
+.scorebar17-side.red .scorebar17-ring circle.on {
+  fill: #ec4a2a;
+  stroke: #7a1a08;
+}
+
+.scorebar17-side.blue .scorebar17-ring circle.on {
+  fill: #1f74d2;
+  stroke: #0b2f63;
+}
+
+/* The outline follows the tags' arrow shapes. */
+.scorebar17-tags {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  filter: drop-shadow(0 0 1px #1a1209) drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35));
+}
+
+.scorebar17-tag {
+  width: 72px;
+  height: 19px;
+  padding: 0 7px 0 14px;
+  overflow: hidden;
+  font-size: 16px;
+  line-height: 19px;
+  text-align: right;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: #111111;
+  background: #ffffff;
+  clip-path: polygon(0 50%, 10px 0, 100% 0, 100% 100%, 10px 100%);
+}
+
+.scorebar17-side.blue .scorebar17-tag {
+  padding: 0 14px 0 7px;
+  text-align: left;
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 0 100%);
+}
+
+.scorebar17-centre {
+  display: grid;
+  grid-template-rows: 20px 42px;
+  width: 280px;
+  border: 2px solid #3a2612;
+  border-radius: 3px;
+  overflow: hidden;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+
+.scorebar17-timer {
+  position: relative;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(180deg, #c9a571, #ecd5ab 45%, #ecd5ab 55%, #c9a571);
+  border-bottom: 2px solid #3a2612;
+}
+
+.scorebar17-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: 0 999px 999px 0;
+  transition:
+    width 0.15s linear,
+    background-color 0.3s;
+}
+
+.scorebar17-fill.green {
+  background: #14702f;
+}
+
+.scorebar17-fill.yellow {
+  background: #f2c21b;
+}
+
+.scorebar17-fill.done {
+  border-radius: 0;
+  background: #ec763b;
+}
+
+.scorebar17-time {
+  position: relative;
+  min-width: 48px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 15px;
+  line-height: 16px;
+  text-align: center;
+  color: #2a1d10;
+  background: #f6ead2;
+  box-shadow: 0 0 0 1px rgba(58, 38, 18, 0.35);
+}
+
+.scorebar17-scores {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.scorebar17-score {
+  display: grid;
+  place-items: center;
+  font-size: 36px;
+  line-height: 1;
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+
+.scorebar17-score.red {
+  border-right: 2px solid #3a2612;
+  background: #ec4a2a;
+}
+
+.scorebar17-score.blue {
+  background: #1f74d2;
+}
+
+@media (max-width: 900px) {
+  .scorebar17 {
+    gap: 6px;
+    padding: 0 6px;
+  }
+
+  .scorebar17-side {
+    gap: 5px;
+  }
+
+  .scorebar17-badge {
+    width: 46px;
+    height: 46px;
+  }
+
+  .scorebar17-boiler {
+    width: 54px;
+    height: 54px;
+  }
+
+  .scorebar17-tag {
+    width: 58px;
+    font-size: 14px;
+  }
+
+  .scorebar17-centre {
+    width: 220px;
+  }
+
+  .scorebar17-score {
+    font-size: 32px;
+  }
+}
+
+@media (max-width: 720px) {
+  /* As on the other score bar, the team numbers give way first. */
+  .scorebar17 {
+    height: 58px;
+  }
+
+  .scorebar17-tags {
+    display: none;
+  }
+
+  .scorebar17-badge {
+    width: 38px;
+    height: 38px;
+  }
+
+  .scorebar17-boiler {
+    width: 46px;
+    height: 46px;
+  }
+
+  .scorebar17-count {
+    min-width: 19px;
+    height: 19px;
+    padding: 0 3px;
+    border-width: 1.5px;
+    font-size: 12px;
+  }
+
+  .scorebar17-boiler .scorebar17-count {
+    min-width: 20px;
+    height: 16px;
+  }
+
+  .scorebar17-centre {
+    grid-template-rows: 18px 34px;
+    width: 170px;
+  }
+
+  .scorebar17-time {
+    font-size: 13px;
+    line-height: 14px;
+  }
+
+  .scorebar17-score {
+    font-size: 26px;
+  }
+}
+
+@media (max-width: 480px) {
+  .scorebar17 {
+    height: 50px;
+    gap: 4px;
+    padding: 0 4px;
+  }
+
+  .scorebar17-side {
+    gap: 3px;
+  }
+
+  .scorebar17-badge {
+    width: 30px;
+    height: 30px;
+    border-width: 1.5px;
+  }
+
+  .scorebar17-boiler {
+    width: 38px;
+    height: 38px;
+  }
+
+  .scorebar17-count {
+    bottom: -4px;
+    min-width: 16px;
+    height: 16px;
+    font-size: 11px;
+  }
+
+  .scorebar17-boiler .scorebar17-count {
+    min-width: 17px;
+    height: 14px;
+  }
+
+  .scorebar17-centre {
+    grid-template-rows: 16px 28px;
+    width: 128px;
+  }
+
+  .scorebar17-time {
+    min-width: 34px;
+    padding: 0 6px;
+    font-size: 12px;
+  }
+
+  .scorebar17-score {
+    font-size: 21px;
+  }
+}
+
 .hud-climb {
   padding: 8px 18px;
   font-weight: 600;
@@ -1440,6 +1819,67 @@ button.fold {
 .home-button .note {
   font-size: 12px;
   font-weight: 400;
+}
+
+/* Points players on the old address to the new one, in the main screen's corner. */
+.moved-notice {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 50;
+  display: flex;
+  align-items: flex-start;
+  max-width: min(340px, calc(100vw - 40px));
+  background: var(--panel);
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+  animation: moved-in 0.4s ease-out;
+}
+.moved-link {
+  display: grid;
+  flex: 1;
+  gap: 3px;
+  padding: 14px 4px 14px 16px;
+  color: var(--text);
+  text-decoration: none;
+}
+.moved-title {
+  font-weight: 700;
+}
+.moved-url {
+  font-size: 14px;
+  color: var(--accent);
+  word-break: break-all;
+}
+.moved-note {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.moved-go {
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.moved-link:hover .moved-go {
+  text-decoration: underline;
+}
+.moved-close {
+  padding: 6px 10px;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--muted);
+  background: none;
+  border: none;
+}
+.moved-close:hover {
+  color: var(--text);
+}
+@keyframes moved-in {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
 }
 
 .home-new {

@@ -1,6 +1,11 @@
-import { bumperOutline, cornerCuts, frameOutline, hasShapedCorners, type Point } from '../robots/outline';
+import { frameOutline, hasShapedCorners, type Point } from '../robots/outline';
+import { bumperFaces, bumperGaps, bumperRuns, hasBumperGaps, type BumperFace, type BumperRun } from '../robots/bumpers';
 import * as THREE from 'three';
+import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Alliance, BoxElement, GoalLight } from '../games/types';
+import { shapeHulls } from '../games/shapes';
 import { bumpersOf } from '../robots/chassis';
 import type { PieceSet } from '../sim/pieces';
 import { PieceEffects } from './pieceEffects';
@@ -26,6 +31,7 @@ interface EffectWindow {
 import type { SimRobot } from '../sim/robot';
 import { TURN_ORDER, type PartView } from '../sim/subsystems/types';
 import { BLINK_PERIOD, BLINK_SECONDS, oppositeColor } from './blink';
+import { loadRobotModel, modelIdFor, type MovingPart } from './robotModels';
 import type { SimWorld } from '../sim/world';
 
 /** How far the angled camera sits from the robot, in meters, along the way it looks. */
@@ -41,9 +47,23 @@ interface RobotView {
   group: THREE.Group;
   steerGroups: THREE.Group[];
   /** Each drawn part, with its place in the robot's list of subsystems, and whether it was blinking last frame. */
-  parts: { part: PartView; mesh: THREE.Mesh; color: string; shapeKey?: string; subsystem: number; blinking?: boolean }[];
+  parts: { part: PartView; mesh: THREE.Mesh; color: string; shapeKey?: string; subsystem: number; blinking?: boolean; hopper?: boolean }[];
   /** A ring of light on the floor around the robot while its power-up is on. */
   aura: THREE.Mesh | null;
+  /**
+   * A robot drawn from its team's CAD: the mesh, once loaded, and the frame
+   * it stands in for. Until it loads, and if it never does, the robot keeps
+   * its boxes. The bumpers and anything it holds are drawn either way.
+   */
+  model: {
+    ready: boolean;
+    frame: THREE.Mesh[];
+    /** Its moving parts and the subsystem each follows. */
+    moving: { group: THREE.Group; subsystem: number; part: MovingPart }[];
+    hopperWalls: boolean;
+    /** Whether the game draws its wheels, as for a swerve whose mesh leaves them out. */
+    gameWheels: boolean;
+  } | null;
 }
 
 export type Quality = 'low' | 'medium' | 'high';
@@ -100,6 +120,7 @@ export class SceneView {
   private pieceMesh: THREE.InstancedMesh | null = null;
   /** Tube-shaped pieces, such as coral, drawn as open pipes turned the way they lie. */
   private tubeMesh: THREE.InstancedMesh | null = null;
+  private gearMesh: THREE.InstancedMesh | null = null;
   private pieceEffects: PieceEffects | null = null;
   private readonly bufferSize = new THREE.Vector2();
   /** Whether game piece effects are drawn at all, a player's own choice. */
@@ -107,6 +128,8 @@ export class SceneView {
   private readonly tagged = new Map<string, { material: THREE.MeshStandardMaterial; color: string }[]>();
   private field ={ length: 16.54, width: 8.07 };
   private readonly sun = new THREE.DirectionalLight(0xffffff, 1.6);
+  /** Reflections for metal and clear field parts. */
+  private readonly environment: THREE.Texture;
   private quality: Quality | null = null;
   private driverStationZ = 0;
   /** Which driver station the driver camera stands at: 1 to 3, from the driver's left. */
@@ -124,6 +147,10 @@ export class SceneView {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    // Made by this renderer, so only its own meshes use it.
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    pmrem.dispose();
 
     this.scene.background = BACKGROUND;
     this.scene.fog = new THREE.Fog(0x0b0d12, 30, 70);
@@ -177,9 +204,11 @@ export class SceneView {
 
     this.fieldGroup = new THREE.Group();
     this.content.add(this.fieldGroup);
-    this.fieldGroup.add(buildFloor(this.field.length, this.field.width, sim.game.field.zoneDepth ?? 3));
+    this.fieldGroup.add(buildFloor(this.field.length, this.field.width, sim.game.field.zoneDepth ?? 3, sim.game.field.carpet, sim.game.field.ownWalls));
     this.tagged.clear();
+    fieldEnvironment = this.environment;
     for (const element of sim.statics) {
+      if (element.hidden) continue;
       const mesh = boxMesh(element);
       this.fieldGroup.add(mesh);
       if (element.tag) {
@@ -198,7 +227,7 @@ export class SceneView {
     });
 
     this.robotViews = sim.robots.map((robot) => {
-      const view = buildRobotView(robot);
+      const view = buildRobotView(robot, sim.game.physicalHoppers === true);
       this.content.add(view.group);
       return view;
     });
@@ -206,6 +235,8 @@ export class SceneView {
     this.pieceMesh = buildPieceMesh(sim.pieces);
     this.tubeMesh = buildTubeMesh(sim.pieces);
     if (this.tubeMesh) this.content.add(this.tubeMesh);
+    this.gearMesh = buildGearMesh(sim.pieces);
+    if (this.gearMesh) this.content.add(this.gearMesh);
     if (this.pieceMesh) {
       this.pieceMesh.castShadow = QUALITY_SETTINGS[this.quality ?? 'high'].pieceShadows;
       this.content.add(this.pieceMesh);
@@ -239,7 +270,8 @@ export class SceneView {
     this.robotViews.forEach((view) => poseRobotView(view, alpha));
 
     if (this.pieceMesh) updatePieceMesh(this.pieceMesh, sim.pieces, alpha);
-    if (this.tubeMesh) updateTubeMesh(this.tubeMesh, sim.pieces, alpha);
+    if (this.tubeMesh) updateTurnedMesh(this.tubeMesh, sim.pieces, alpha, 'tube');
+    if (this.gearMesh) updateTurnedMesh(this.gearMesh, sim.pieces, alpha, 'gear');
     if (this.pieceEffects) {
       this.pieceEffects.setScale(this.renderer.getDrawingBufferSize(this.bufferSize).y, this.camera.fov);
       this.pieceEffects.update(sim.pieces, sim.robots, this.pieceMesh, alpha, frameDt, this.showPieceEffects);
@@ -264,14 +296,14 @@ export class SceneView {
   }
 
   /** Sets the robots drawn by themselves in boxes on the page. */
-  setWindows(items: { elementId: string; robot: SimRobot; spin: boolean }[]): void {
+  setWindows(items: { elementId: string; robot: SimRobot; spin: boolean; clearHoppers?: boolean }[]): void {
     disposeGroup(this.windowGroup);
     this.scene.remove(this.windowGroup);
     this.windowGroup = new THREE.Group();
     this.windowGroup.visible = false;
     this.scene.add(this.windowGroup);
     this.windows = items.map((item) => {
-      const view = buildRobotView(item.robot);
+      const view = buildRobotView(item.robot, item.clearHoppers);
       poseRobotView(view, 1);
       this.windowGroup.add(view.group);
       return { elementId: item.elementId, view, spin: item.spin };
@@ -410,6 +442,7 @@ export class SceneView {
     this.fieldGroup.visible = !inspecting;
     if (this.pieceMesh) this.pieceMesh.visible = !inspecting;
     if (this.tubeMesh) this.tubeMesh.visible = !inspecting;
+    if (this.gearMesh) this.gearMesh.visible = !inspecting;
     if (this.pieceEffects) this.pieceEffects.points.visible = !inspecting;
     if (!inspecting) {
       if (this.inspecting) {
@@ -455,6 +488,7 @@ export class SceneView {
   dispose(): void {
     disposeGroup(this.content);
     disposeGroup(this.windowGroup);
+    this.environment.dispose();
     this.renderer.dispose();
   }
 
@@ -549,9 +583,13 @@ export class SceneView {
 function poseRobotView(view: RobotView, alpha: number): void {
   const { robot, group } = view;
   blendPose(group, robot.prevPos, robot.prevRot, robot.position(), robot.rotation(), alpha);
+  // A robot drawn from its CAD has its own wheels, and its mechanisms are in the mesh.
+  const modelled = view.model?.ready === true;
   view.steerGroups.forEach((steer, i) => {
     steer.rotation.y = robot.wheels[i].steer;
+    steer.visible = !modelled || view.model!.gameWheels;
   });
+  if (modelled) poseMovingParts(view);
   if (view.aura) {
     const on = robot.power.active > 0;
     view.aura.visible = on;
@@ -581,7 +619,9 @@ function poseRobotView(view: RobotView, alpha: number): void {
     } else if (entry.blinking || part.color !== entry.color) {
       entry.blinking = false;
       entry.color = part.color;
-      if (part.pattern !== 'net') material.color.set(part.color);
+      // A clear hopper stays clear; its edges keep the part's color.
+      if (entry.hopper) material.color.set('#dbe7f3');
+      else if (part.pattern !== 'net') material.color.set(part.color);
       else material.color.set('#ffffff');
       material.emissive.set(part.glow ? part.color : '#000000');
     }
@@ -594,7 +634,10 @@ function poseRobotView(view: RobotView, alpha: number): void {
         mesh.geometry = outlineSolid(part.shapeAt(part.size), 1);
       }
     }
-    mesh.visible = part.visible;
+    // Pieces it holds still show on a robot drawn from its CAD; its mechanism boxes do not, unless they are blinking in the builder.
+    // A CAD robot whose CAD leaves out its hopper walls keeps the hopper's clear box.
+    const kept = part.notMechanism === true || blinking || (entry.hopper === true && view.model?.hopperWalls === true);
+    mesh.visible = part.visible && (!modelled || kept);
     mesh.position.set(part.position.x, part.position.y, part.position.z);
     mesh.rotation.set(part.roll ?? 0, part.yaw, part.pitch, TURN_ORDER);
     // Every part is a unit shape stretched to its current size, so parts can grow and shrink.
@@ -627,27 +670,126 @@ function blendPose(
 }
 
 function boxMesh(element: BoxElement): THREE.Mesh {
-  const opacity = element.opacity ?? 1;
+  // Diamond plate's pattern needs a flat box's texture layout; anything else of it is plain metal.
+  const finish = element.finish === 'diamond' && (element.shape || element.pipe) ? 'metal' : (element.finish ?? 'paint');
+  const opacity = element.opacity ?? (finish === 'clear' ? 0.14 : 1);
   // Netting: the same see-through grid as a robot's net, but repeating at a fixed size so the diamonds stay small.
   const material: THREE.Material = element.net
     ? netMaterial({ line: '#111111', tint: element.color, opacity: 0.2 }, 1)
-    : new THREE.MeshStandardMaterial({
-        color: element.color,
-        transparent: opacity < 1,
-        opacity,
-        flatShading: true,
-        roughness: 0.8,
-      });
-  const mesh = new THREE.Mesh(
-    element.pipe ? pipeGeometry(element.size[0], element.size[1] / 2) : element.net ? tiledBox(element.size, NET_CELL) : new THREE.BoxGeometry(...element.size),
-    material,
-  );
-  if (element.net) mesh.renderOrder = 1;
+    : finishMaterial(element.color, finish, opacity, element.shape?.kind !== 'cylinder');
+  const geometry = element.pipe
+    ? pipeGeometry(element.size[0], element.size[1] / 2)
+    : element.net
+      ? tiledBox(element.size, NET_CELL)
+      : element.shape
+        ? shapedGeometry(element)
+        : finish === 'diamond'
+          ? tiledBox(element.size, DIAMOND_CELL)
+          : new THREE.BoxGeometry(...element.size);
+  const mesh = new THREE.Mesh(geometry, material);
+  if (element.net || opacity < 1) mesh.renderOrder = 1;
   mesh.position.set(...element.position);
   if (element.rotation) mesh.rotation.set(...element.rotation);
   mesh.castShadow = opacity >= 1 && !element.net;
   mesh.receiveShadow = true;
   return mesh;
+}
+
+/** Reflections for metal and clear field parts while a world's meshes are built: the building renderer's own. */
+let fieldEnvironment: THREE.Texture | null = null;
+
+/** How big one tile of diamond plate's raised pattern is, in metres. */
+const DIAMOND_CELL = 0.06;
+let diamondTexture: THREE.Texture | null = null;
+
+/** A bump pattern of raised diagonal ribs in a staggered grid, as on diamond plate. */
+function diamondPlate(): THREE.Texture {
+  if (diamondTexture) return diamondTexture;
+  const size = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const g = canvas.getContext('2d')!;
+  g.fillStyle = '#808080';
+  g.fillRect(0, 0, size, size);
+  const rib = (x: number, y: number, angle: number) => {
+    g.save();
+    g.translate(x, y);
+    g.rotate(angle);
+    const gradient = g.createLinearGradient(0, -4, 0, 4);
+    gradient.addColorStop(0, '#d8d8d8');
+    gradient.addColorStop(1, '#404040');
+    g.fillStyle = gradient;
+    g.beginPath();
+    g.ellipse(0, 0, 13, 3.2, 0, 0, Math.PI * 2);
+    g.fill();
+    g.restore();
+  };
+  rib(size * 0.25, size * 0.25, Math.PI / 4);
+  rib(size * 0.75, size * 0.75, Math.PI / 4);
+  rib(size * 0.75, size * 0.25, -Math.PI / 4);
+  rib(size * 0.25, size * 0.75, -Math.PI / 4);
+  diamondTexture = new THREE.CanvasTexture(canvas);
+  diamondTexture.wrapS = diamondTexture.wrapT = THREE.RepeatWrapping;
+  return diamondTexture;
+}
+
+/** The material for a field part's finish: painted, brushed metal, clear polycarbonate, or diamond plate. */
+function finishMaterial(color: string, finish: NonNullable<BoxElement['finish']>, opacity: number, flat: boolean): THREE.Material {
+  const transparent = opacity < 1;
+  switch (finish) {
+    case 'metal':
+      return new THREE.MeshStandardMaterial({ color, metalness: 0.7, roughness: 0.38, envMap: fieldEnvironment, envMapIntensity: 0.9, transparent, opacity, flatShading: flat });
+    case 'diamond':
+      return new THREE.MeshStandardMaterial({ color, metalness: 0.75, roughness: 0.42, envMap: fieldEnvironment, bumpMap: diamondPlate(), bumpScale: 1.5, transparent, opacity });
+    case 'clear':
+      return new THREE.MeshStandardMaterial({
+        color,
+        metalness: 0,
+        roughness: 0.08,
+        envMap: fieldEnvironment,
+        envMapIntensity: 0.5,
+        transparent: true,
+        opacity,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+    default:
+      return new THREE.MeshStandardMaterial({ color, transparent, opacity, flatShading: flat, roughness: 0.8 });
+  }
+}
+
+/** A shaped field part's geometry: a smooth drum or tube for a cylinder, or the convex solids of a prism. */
+function shapedGeometry(element: BoxElement): THREE.BufferGeometry {
+  const shape = element.shape!;
+  const [sx, sy, sz] = element.size;
+  if (shape.kind === 'cylinder') {
+    const r = sx / 2;
+    const taper = shape.taper ?? 1;
+    const h = sy / 2;
+    let geometry: THREE.BufferGeometry;
+    if (shape.hollow) {
+      // A ring turned round the vertical: its cross-section is a closed outline from the inside bottom round to the inside top.
+      const bottomInner = Math.max(r - shape.hollow, 0.001);
+      const topInner = Math.max(r * taper - shape.hollow, 0.001);
+      const profile = [
+        new THREE.Vector2(bottomInner, -h),
+        new THREE.Vector2(r, -h),
+        new THREE.Vector2(r * taper, h),
+        new THREE.Vector2(topInner, h),
+        new THREE.Vector2(bottomInner, -h),
+      ];
+      geometry = new THREE.LatheGeometry(profile, 48);
+    } else {
+      geometry = new THREE.CylinderGeometry(r * taper, r, sy, 48);
+    }
+    if (sz !== sx && sx > 0) geometry.scale(1, 1, sz / sx);
+    return geometry;
+  }
+  const parts = shapeHulls(element).map((corners) => new ConvexGeometry(corners.map(([x, y, z]) => new THREE.Vector3(x, y, z))));
+  if (parts.length === 1) return parts[0];
+  const merged = mergeGeometries(parts) ?? parts[0];
+  for (const part of parts) if (part !== merged) part.dispose();
+  return merged;
 }
 
 /** How big one diamond of a field net's grid is, in metres. */
@@ -686,7 +828,7 @@ function pipeGeometry(length: number, radius: number): THREE.BufferGeometry {
   return geometry;
 }
 
-function buildFloor(length: number, width: number, zone: number): THREE.Group {
+function buildFloor(length: number, width: number, zone: number, carpetColor = '#3b3f46', plain = false): THREE.Group {
   const group = new THREE.Group();
 
   const surround = new THREE.Mesh(
@@ -700,11 +842,13 @@ function buildFloor(length: number, width: number, zone: number): THREE.Group {
 
   const carpet = new THREE.Mesh(
     new THREE.PlaneGeometry(length, width),
-    new THREE.MeshStandardMaterial({ color: 0x3b3f46, roughness: 0.95 }),
+    new THREE.MeshStandardMaterial({ color: carpetColor, roughness: 0.95 }),
   );
   carpet.rotation.x = -Math.PI / 2;
   carpet.receiveShadow = true;
   group.add(carpet);
+  // A game that draws its own tape has no zones or centre line here.
+  if (plain) return group;
 
   const marking = (sizeX: number, sizeZ: number, x: number, z: number, color: number, opacity = 1) => {
     const mesh = new THREE.Mesh(
@@ -735,7 +879,47 @@ function outlineSolid(points: Point[], height: number): THREE.BufferGeometry {
   return geometry;
 }
 
-function buildRobotView(robot: SimRobot): RobotView {
+/**
+ * A stretch of bumper as a solid `height` tall, centred on its middle height: its outline
+ * is the bumper's outside along the stretch and the frame's edge back along it. A
+ * rounded face is bevelled top and bottom, like fabric pulled over pool noodles.
+ */
+function bumperGeometry(run: BumperRun, height: number, round: boolean, thinnest: number): THREE.BufferGeometry {
+  const toShape = (point: Point) => new THREE.Vector2(point.x, -point.z);
+  const outer = run.stations.map((station) => station.outer);
+  const inner = run.stations.map((station) => station.inner);
+  let shape: THREE.Shape;
+  if (run.closed) {
+    shape = new THREE.Shape(distinct(outer, true).map(toShape));
+    shape.holes.push(new THREE.Path(distinct(inner, true).map(toShape)));
+  } else {
+    shape = new THREE.Shape(distinct([...outer, ...inner.reverse()], true).map(toShape));
+  }
+  const rise = round ? height * 0.25 : 0;
+  const bevel = round ? Math.min(height * 0.3, thinnest * 0.4) : 0;
+  const depth = height - 2 * rise;
+  let geometry: THREE.BufferGeometry = new THREE.ExtrudeGeometry(
+    shape,
+    round
+      ? { depth, bevelEnabled: true, bevelThickness: rise, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 4, curveSegments: 1 }
+      : { depth, bevelEnabled: false },
+  );
+  geometry.rotateX(-Math.PI / 2);
+  geometry.translate(0, -depth / 2, 0);
+  // Smooth across the bevel and round corners, but not across the square ends at a gap.
+  if (round) geometry = toCreasedNormals(geometry, Math.PI / 3);
+  return geometry;
+}
+
+/** Points with any that repeat the one before left out, and, for a closed outline, the last if it repeats the first. */
+function distinct(points: Point[], closed: boolean): Point[] {
+  const kept = points.filter((point, i) => i === 0 || Math.hypot(point.x - points[i - 1].x, point.z - points[i - 1].z) > 1e-6);
+  if (closed && kept.length > 1 && Math.hypot(kept[0].x - kept[kept.length - 1].x, kept[0].z - kept[kept.length - 1].z) <= 1e-6) kept.pop();
+  return kept;
+}
+
+/** `clearHoppers`, in games whose fuel lies loose in robots' hoppers: hoppers are drawn clear, so the fuel shows. */
+function buildRobotView(robot: SimRobot, clearHoppers = false): RobotView {
   const { chassis, drivetrain } = robot.def;
   const group = new THREE.Group();
   const hy = chassis.height / 2;
@@ -749,71 +933,108 @@ function buildRobotView(robot: SimRobot): RobotView {
     return mesh;
   };
 
+  const frame: THREE.Mesh[] = [];
+  const gaps = bumperGaps(chassis);
+  const gapped = hasBumperGaps(chassis);
+  const roundFace = chassis.bumperFace === 'round';
+  const bandY = -hy + bumpers.height / 2;
+  // The bumper drawn a stretch at a time between its gaps, with its face flat or rounded.
+  const drawBumper = () => {
+    const thinnest = Math.min(...[bumpers.front, bumpers.back, bumpers.left, bumpers.right].filter((t) => t > 0.001));
+    if (!Number.isFinite(thinnest)) return;
+    for (const run of bumperRuns(chassis)) {
+      const mesh = new THREE.Mesh(
+        bumperGeometry(run, bumpers.height, roundFace, thinnest),
+        new THREE.MeshStandardMaterial({ color: ALLIANCE_COLORS[robot.alliance], flatShading: !roundFace, roughness: 0.8 }),
+      );
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.position.y = bandY;
+      group.add(mesh);
+    }
+  };
+  const team = robot.def.team ? matchTeam(robot.def.team) : '';
   if (chassis.round) {
     const radius = chassis.length / 2;
-    part(new THREE.CylinderGeometry(radius, radius, chassis.height, 40), robot.def.color ?? '#9aa3af', 0.5);
-    if (bumpers.front > 0) {
+    frame.push(part(new THREE.CylinderGeometry(radius, radius, chassis.height, 40), robot.def.color ?? '#9aa3af', 0.5));
+    if (bumpers.front > 0 && !gapped && !roundFace) {
       const ring = part(new THREE.CylinderGeometry(radius + bumpers.front, radius + bumpers.front, bumpers.height, 40), ALLIANCE_COLORS[robot.alliance]);
-      ring.position.y = -hy + bumpers.height / 2;
+      ring.position.y = bandY;
+    } else if (bumpers.front > 0) {
+      drawBumper();
     }
-    // The team number on the front and back of the ring.
-    const label = robot.def.team ? numberTexture(matchTeam(robot.def.team)) : null;
+    // The team number on the front and back of the ring, unless there is a gap there.
+    const label = team ? numberTexture(team) : null;
     if (label && bumpers.front > 0) {
       const material = new THREE.MeshBasicMaterial({ map: label.texture, transparent: true, depthWrite: false });
-      const height = bumpers.height * 0.92;
+      const height = bumpers.height * (roundFace ? 0.78 : 0.92);
       const width = Math.min(height * label.aspect, radius);
       for (const side of [1, -1]) {
+        if (gaps[side > 0 ? 'front' : 'back'].length > 0) continue;
         const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, width / label.aspect), material);
-        mesh.position.set(side * (radius + bumpers.front + 0.003), -hy + bumpers.height / 2, 0);
+        mesh.position.set(side * (radius + bumpers.front + 0.003), bandY, 0);
         mesh.rotation.y = (side * Math.PI) / 2;
         group.add(mesh);
       }
     }
-  } else if (hasShapedCorners(chassis)) {
-    // The frame and its bumpers drawn from their outlines, cut corners and all.
-    part(outlineSolid(frameOutline(chassis), chassis.height), robot.def.color ?? '#9aa3af', 0.5);
-    const band = part(outlineSolid(bumperOutline(chassis), bumpers.height), ALLIANCE_COLORS[robot.alliance]);
-    band.position.y = -hy + bumpers.height / 2;
   } else {
-    part(new THREE.BoxGeometry(chassis.length, chassis.height, chassis.width), robot.def.color ?? '#9aa3af', 0.5);
+    // The frame drawn from its outline, cut corners and all.
+    frame.push(
+      part(
+        hasShapedCorners(chassis) ? outlineSolid(frameOutline(chassis), chassis.height) : new THREE.BoxGeometry(chassis.length, chassis.height, chassis.width),
+        robot.def.color ?? '#9aa3af',
+        0.5,
+      ),
+    );
+    drawBumper();
   }
 
-  // One bumper slab per side. The front and back slabs also cover the corners.
-  const bumper = (sizeX: number, sizeZ: number, x: number, z: number) => {
-    // A round frame's bumper ring, and the bumpers of a frame with cut corners, are drawn above.
-    if (chassis.round || hasShapedCorners(chassis) || sizeX <= 0 || sizeZ <= 0) return;
-    const mesh = part(new THREE.BoxGeometry(sizeX, bumpers.height, sizeZ), ALLIANCE_COLORS[robot.alliance]);
-    mesh.position.set(x, -hy + bumpers.height / 2, z);
-  };
-  const outerWidth = chassis.width + bumpers.left + bumpers.right;
-  const midZ = (bumpers.right - bumpers.left) / 2;
-  bumper(bumpers.front, outerWidth, chassis.length / 2 + bumpers.front / 2, midZ);
-  bumper(bumpers.back, outerWidth, -chassis.length / 2 - bumpers.back / 2, midZ);
-  bumper(chassis.length, bumpers.left, 0, -chassis.width / 2 - bumpers.left / 2);
-  bumper(chassis.length, bumpers.right, 0, chassis.width / 2 + bumpers.right / 2);
-
-  // The team number in white on every side that has a bumper.
-  const label = !chassis.round && robot.def.team ? numberTexture(matchTeam(robot.def.team)) : null;
-  if (label) {
-    const material = new THREE.MeshBasicMaterial({ map: label.texture, transparent: true, depthWrite: false });
-    const height = bumpers.height * 0.92;
-    const number = (thickness: number, x: number, z: number, turn: number, room: number) => {
-      if (thickness <= 0) return;
-      const width = Math.min(height * label.aspect, room * 0.9);
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, width / label.aspect), material);
-      mesh.position.set(x, -hy + bumpers.height / 2, z);
+  // The team number in white on the straight face of every side that has a bumper.
+  // Where a gap splits a side about in half, half the number goes on each piece, or all of it on each.
+  if (!chassis.round && team) {
+    const height = bumpers.height * (roundFace ? 0.78 : 0.92);
+    const faces = bumperFaces(chassis);
+    const place = (text: string, face: BumperFace, turn: number) => {
+      const label = numberTexture(text);
+      if (!label) return;
+      const width = Math.min(height * label.aspect, face.length * 0.9);
+      const mesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(width, width / label.aspect),
+        new THREE.MeshBasicMaterial({ map: label.texture, transparent: true, depthWrite: false }),
+      );
+      // Just off the face, which faces out along the label's own forward direction.
+      mesh.position.set(face.middle.x + Math.sin(turn) * 0.003, bandY, face.middle.z + Math.cos(turn) * 0.003);
       mesh.rotation.y = turn;
       group.add(mesh);
     };
-    const out = 0.003;
-    // Numbers fit on the straight part of each side, between any cut corners.
-    const cut = cornerCuts(chassis);
-    const shaped = hasShapedCorners(chassis);
-    const room = (full: number, a: number, b: number) => (shaped ? Math.max(0.05, full - a - b) : full);
-    number(bumpers.front, chassis.length / 2 + bumpers.front + out, midZ, Math.PI / 2, room(outerWidth, cut.cornerFL, cut.cornerFR));
-    number(bumpers.back, -chassis.length / 2 - bumpers.back - out, midZ, -Math.PI / 2, room(outerWidth, cut.cornerBL, cut.cornerBR));
-    number(bumpers.right, 0, chassis.width / 2 + bumpers.right + out, 0, room(chassis.length, cut.cornerFR, cut.cornerBR));
-    number(bumpers.left, 0, -chassis.width / 2 - bumpers.left - out, Math.PI, room(chassis.length, cut.cornerFL, cut.cornerBL));
+    for (const [side, turn] of [['front', Math.PI / 2], ['back', -Math.PI / 2], ['right', 0], ['left', Math.PI]] as const) {
+      // Left to right as seen from outside.
+      const reading = { x: Math.cos(turn), z: -Math.sin(turn) };
+      const along = (face: BumperFace) => face.middle.x * reading.x + face.middle.z * reading.z;
+      const list = faces.filter((face) => face.side === side).sort((a, b) => b.length - a.length);
+      if (list.length === 0) continue;
+      const total = list.reduce((sum, face) => sum + face.length, 0);
+      const halves = list.length >= 2 && team.length >= 2 && list[1].length >= total * 0.35;
+      if (!halves) {
+        place(team, list[0], turn);
+        continue;
+      }
+      const [first, second] = [list[0], list[1]].sort((a, b) => along(a) - along(b));
+      const cut = chassis.bumperNumbers === 'repeat' ? team.length : Math.ceil(team.length / 2);
+      place(team.slice(0, cut), first, turn);
+      place(chassis.bumperNumbers === 'repeat' ? team : team.slice(cut), second, turn);
+    }
+    // Angled faces, such as across a cut corner, each facing its own way, where the whole number fits.
+    if (chassis.bumperAngledNumbers) {
+      const natural = numberTexture(team);
+      for (const face of faces) {
+        if (face.side !== null || !natural) continue;
+        if (face.length * 0.9 < height * natural.aspect * 0.8) continue;
+        place(team, face, Math.atan2(face.normal.x, face.normal.z));
+      }
+      // Only measured with.
+      natural?.texture.dispose();
+    }
   }
 
   const steerGroups = robot.wheels.map((wheel) => {
@@ -833,6 +1054,20 @@ function buildRobotView(robot: SimRobot): RobotView {
     subsystem.parts.map((partView) => {
       const opacity = partView.opacity ?? 1;
       const round = partView.shape === 'cylinder';
+      if (clearHoppers && subsystem.type === 'hopper' && !partView.level && partView.pattern !== 'net') {
+        // A hopper of loose fuel, and its extension: clear polycarbonate panels with their edges showing, so the fuel inside can be seen.
+        const geometry = round ? new THREE.CylinderGeometry(0.5, 0.5, 1, 28) : partView.outline ? outlineSolid(partView.outline, 1) : new THREE.BoxGeometry(1, 1, 1);
+        const mesh = new THREE.Mesh(
+          geometry,
+          new THREE.MeshStandardMaterial({ color: '#dbe7f3', roughness: 0.15, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide }),
+        );
+        mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geometry, 30), new THREE.LineBasicMaterial({ color: partView.color })));
+        mesh.scale.set(...partView.size);
+        mesh.rotation.order = 'YZX';
+        mesh.renderOrder = 1;
+        group.add(mesh);
+        return { part: partView, mesh, color: partView.color, subsystem: index, hopper: true };
+      }
       if (partView.shape === 'sphere') {
         const ball = new THREE.Mesh(
           new THREE.IcosahedronGeometry(0.5, 2),
@@ -863,16 +1098,18 @@ function buildRobotView(robot: SimRobot): RobotView {
         return { part: partView, mesh, color: partView.color, subsystem: index };
       }
       const mesh = new THREE.Mesh(
-        partView.shapeAt
-          ? outlineSolid(partView.shapeAt(partView.size), 1)
-          : round
-            ? new THREE.CylinderGeometry(0.5, 0.5, 1, 28)
-            : partView.outline
-              ? outlineSolid(partView.outline, 1)
-              : new THREE.BoxGeometry(1, 1, 1),
+        partView.shape === 'gear'
+          ? gearGeometry(0.5)
+          : partView.shapeAt
+            ? outlineSolid(partView.shapeAt(partView.size), 1)
+            : round
+              ? new THREE.CylinderGeometry(0.5, 0.5, 1, 28)
+              : partView.outline
+                ? outlineSolid(partView.outline, 1)
+                : new THREE.BoxGeometry(1, 1, 1),
         new THREE.MeshStandardMaterial({
           color: partView.color,
-          flatShading: !round,
+          flatShading: !round && partView.shape !== 'gear',
           roughness: 0.6,
           transparent: opacity < 1,
           opacity,
@@ -910,7 +1147,85 @@ function buildRobotView(robot: SimRobot): RobotView {
     aura.renderOrder = 2;
     group.add(aura);
   }
-  return { robot, group, steerGroups, parts, aura };
+
+  const view: RobotView = { robot, group, steerGroups, parts, aura, model: null };
+  const modelId = modelIdFor(robot.def);
+  if (modelId) {
+    const model: NonNullable<RobotView['model']> = { ready: false, frame, moving: [], hopperWalls: false, gameWheels: false };
+    view.model = model;
+    void loadRobotModel(modelId).then((loaded) => {
+      if (!loaded) return;
+      // Painted in the colors from the CAD, both sides of every face, as some faces come out turned round.
+      const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.2, side: THREE.DoubleSide });
+      // Clear plastic: faintly tinted and glossy, so what is behind it shows.
+      const clear = new THREE.MeshStandardMaterial({
+        color: '#dce8f2',
+        transparent: true,
+        opacity: 0.2,
+        roughness: 0.08,
+        metalness: 0,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const root = new THREE.Group();
+      root.position.y = -robot.rig.rideHeight;
+      for (const [name, geometry] of loaded.groups) {
+        const see = loaded.clear.includes(name);
+        const mesh = new THREE.Mesh(geometry, see ? clear : material);
+        mesh.castShadow = !see;
+        mesh.receiveShadow = !see;
+        if (see) mesh.renderOrder = 1;
+        const moving = loaded.moving[name];
+        if (!moving) {
+          root.add(mesh);
+          continue;
+        }
+        // A turret turns about an upright axis with the shooter; a folding part swings about a sideways one as the hopper unfolds;
+        // a sliding one just moves.
+        const holder = new THREE.Group();
+        if (moving.kind === 'turret') {
+          const [a, b] = moving.pivot;
+          holder.position.set(a, 0, b);
+          mesh.position.set(-a, 0, -b);
+        } else if (moving.kind === 'fold') {
+          const [a, b] = moving.pivot;
+          holder.position.set(a, b, 0);
+          mesh.position.set(-a, -b, 0);
+        }
+        holder.add(mesh);
+        root.add(holder);
+        const type = moving.kind === 'turret' ? 'shooter' : (moving.follows ?? 'hopper');
+        const nth = moving.kind === 'turret' ? 0 : (moving.nth ?? 0);
+        const subsystem = robot.subsystems.map((s, i) => (s.type === type ? i : -1)).filter((i) => i >= 0)[nth] ?? -1;
+        if (subsystem >= 0) model.moving.push({ group: holder, subsystem, part: moving });
+      }
+      group.add(root);
+      for (const mesh of frame) mesh.visible = false;
+      model.hopperWalls = loaded.hopperWalls;
+      model.gameWheels = loaded.gameWheels;
+      model.ready = true;
+    });
+  }
+  return view;
+}
+
+/** Moves a CAD robot's moving parts: its turret to the shooter's aim, its hopper's front out as the hopper unfolds. */
+function poseMovingParts(view: RobotView): void {
+  for (const moving of view.model!.moving) {
+    const subsystem = view.robot.subsystems[moving.subsystem];
+    const { part } = moving;
+    if (part.kind === 'turret') {
+      // The shooter's turn from where it rests, plus how far round the CAD has it from there.
+      moving.group.rotation.y = (subsystem.parts[0]?.yaw ?? 0) + part.turn;
+      continue;
+    }
+    // How far out the hopper, gear holder or intake it follows is.
+    const out = Math.min(1, Math.max(0, subsystem.deployFraction?.() ?? 0));
+    // Eased, as a pneumatic cylinder starts and stops hard but not instantly.
+    const eased = out * out * (3 - 2 * out);
+    if (part.kind === 'slide') moving.group.position.set(part.by[0] * eased, part.by[1] * eased, part.by[2] * eased);
+    else moving.group.rotation.z = part.stowed + (part.out - part.stowed) * eased;
+  }
 }
 
 /** White digits on a clear background, and how wide the picture is for its height. */
@@ -1016,8 +1331,8 @@ const pieceMatrix = new THREE.Matrix4();
 function updatePieceMesh(mesh: THREE.InstancedMesh, pieces: PieceSet, alpha: number): void {
   const { prev, cur } = pieces;
   for (let i = 0; i < pieces.count; i++) {
-    // Held pieces are inside a robot, so they are shrunk to nothing. Tubes are drawn by their own mesh.
-    const radius = pieces.heldBy[i] === -1 && pieces.shapes?.[i] !== 'tube' ? pieces.radii[i] : 0;
+    // Held pieces are inside a robot, so they are shrunk to nothing. Tubes and gears are drawn by their own meshes.
+    const radius = pieces.heldBy[i] === -1 && (pieces.shapes?.[i] ?? 'ball') === 'ball' ? pieces.radii[i] : 0;
     const k = i * 3;
     pieceMatrix
       .makeScale(radius, radius, radius)
@@ -1050,15 +1365,58 @@ function buildTubeMesh(pieces: PieceSet): THREE.InstancedMesh | null {
   return mesh;
 }
 
+/** Teeth round a gear, as on a STEAMWORKS gear. */
+const GEAR_TEETH = 10;
+
+/** Every gear-shaped piece, as a toothed disc with a hole for its axle. Null when the game has none. */
+function buildGearMesh(pieces: PieceSet): THREE.InstancedMesh | null {
+  if (!pieces.shapes?.includes('gear')) return null;
+  const mesh = new THREE.InstancedMesh(gearGeometry(1), new THREE.MeshStandardMaterial({ roughness: 0.45, metalness: 0.15 }), pieces.count);
+  const color = new THREE.Color();
+  for (let i = 0; i < pieces.count; i++) mesh.setColorAt(i, color.set(pieces.colors[i]));
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.frustumCulled = false;
+  return mesh;
+}
+
+const gearGeometries = new Map<number, THREE.BufferGeometry>();
+
+/** A gear of the given radius to the tips of its teeth, 1 thick along y, with a hole for its axle. Shared, so kept for good. */
+function gearGeometry(radius: number): THREE.BufferGeometry {
+  const made = gearGeometries.get(radius);
+  if (made) return made;
+  const outline = new THREE.Shape();
+  const steps = GEAR_TEETH * 4;
+  for (let s = 0; s <= steps; s++) {
+    const a = (s / steps) * Math.PI * 2;
+    // Each tooth: up its flank, across its tip, down, and across the root.
+    const r = s % 4 === 1 || s % 4 === 2 ? 1 : 0.8;
+    if (s === 0) outline.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+    else outline.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+  }
+  const hole = new THREE.Path();
+  hole.absarc(0, 0, 0.22, 0, Math.PI * 2, true);
+  outline.holes.push(hole);
+  const geometry = new THREE.ExtrudeGeometry(outline, { depth: 1, bevelEnabled: false, curveSegments: 12 });
+  geometry.translate(0, 0, -0.5);
+  geometry.rotateX(-Math.PI / 2);
+  geometry.scale(radius, 1, radius);
+  geometry.computeVertexNormals();
+  gearGeometries.set(radius, geometry);
+  return geometry;
+}
+
 const tubeTurn = new THREE.Quaternion();
 const tubeTurnTo = new THREE.Quaternion();
 const tubeAt = new THREE.Vector3();
 const tubeSize = new THREE.Vector3();
 
-function updateTubeMesh(mesh: THREE.InstancedMesh, pieces: PieceSet, alpha: number): void {
+/** Places every loose piece of one shape that is drawn turned: tubes along their x axis, gears flat about their y axis. */
+function updateTurnedMesh(mesh: THREE.InstancedMesh, pieces: PieceSet, alpha: number, shape: 'tube' | 'gear'): void {
   const { prev, cur, prevRot, curRot } = pieces;
   for (let i = 0; i < pieces.count; i++) {
-    const shown = pieces.shapes[i] === 'tube' && pieces.heldBy[i] === -1;
+    const shown = pieces.shapes[i] === shape && pieces.heldBy[i] === -1;
     const k = i * 3;
     const q = i * 4;
     tubeAt.set(
@@ -1070,7 +1428,9 @@ function updateTubeMesh(mesh: THREE.InstancedMesh, pieces: PieceSet, alpha: numb
     tubeTurnTo.set(curRot[q], curRot[q + 1], curRot[q + 2], curRot[q + 3]);
     tubeTurn.slerp(tubeTurnTo, alpha);
     const radius = pieces.radii[i];
-    tubeSize.set(shown ? pieces.lengths[i] : 0, shown ? radius : 0, shown ? radius : 0);
+    if (!shown) tubeSize.set(0, 0, 0);
+    else if (shape === 'tube') tubeSize.set(pieces.lengths[i], radius, radius);
+    else tubeSize.set(radius, pieces.lengths[i], radius);
     pieceMatrix.compose(tubeAt, tubeTurn, tubeSize);
     mesh.setMatrixAt(i, pieceMatrix);
   }

@@ -427,7 +427,8 @@ export function Builder({ onPreview, onPreviewLevel, onPreviewSide, onPreviewPie
         <p className="hint">
           {chassis.round
             ? 'A round frame has one ring of bumper: set how far it sticks out with Front.'
-            : 'How far the bumper sticks out past the frame on each side. Zero leaves that side bare.'}
+            : 'How far the bumper sticks out past the frame on each side. Zero leaves that side bare.'}{' '}
+          Gaps leave openings in the bumper, such as in front of an intake, down to the frame.
         </p>
         <Fields
           fields={BUMPER_FIELDS}

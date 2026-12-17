@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 /** The game a robot was built for. */
@@ -6,7 +6,8 @@ const gameOf = (robot) => (typeof robot?.game === 'string' ? robot.game : 'rebui
 
 /**
  * Development only: lets the robot builder's "Save as official" button write
- * a robot straight into src/robots/builtin/, where the game picks it up, and
+ * a robot straight into src/robots/builtin/, where the game picks it up, the
+ * robot selector's Delete button move one out again, into robot-trash/, and
  * the Drive Pass editor save the pass to src/pass/drive-pass.json.
  * It is not part of the published site.
  */
@@ -16,6 +17,22 @@ export function officialRobots() {
     apply: 'serve',
     configureServer(server) {
       server.middlewares.use('/__official-robot', (request, response) => {
+        if (request.method === 'DELETE') {
+          // Moved aside rather than deleted, so one taken out by mistake can be put back.
+          const id = new URL(request.url ?? '', 'http://localhost').searchParams.get('id') ?? '';
+          const file = resolve(server.config.root, 'src/robots/builtin', `${id}.json`);
+          if (!/^[a-z0-9][a-z0-9-]{0,60}$/.test(id) || !existsSync(file)) {
+            response.statusCode = 404;
+            response.end('no such robot');
+            return;
+          }
+          const trash = resolve(server.config.root, 'robot-trash');
+          mkdirSync(trash, { recursive: true });
+          renameSync(file, resolve(trash, `${id}-${Date.now()}.json`));
+          response.statusCode = 200;
+          response.end('moved to robot-trash');
+          return;
+        }
         if (request.method !== 'POST') {
           response.statusCode = 405;
           response.end();

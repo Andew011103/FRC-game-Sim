@@ -49,9 +49,23 @@ export const FRAME_FIELDS: FieldSpec[] = [
   { key: 'width', label: 'Width', kind: 'number', default: 0.7, min: 0.4, max: 0.9, step: 0.01, unit: 'm', hideIf: 'round', ...frameSize('width') },
   { key: 'height', label: 'Height', kind: 'number', default: 0.24, min: 0.1, max: 0.45, step: 0.01, unit: 'm', ...frameSize('height') },
   ...CORNER_FIELDS,
+  {
+    key: 'cornerAngle',
+    label: 'Corner cut angle, from the front and back (45° cuts as far along the sides as across them)',
+    kind: 'number',
+    default: 45,
+    min: 15,
+    max: 75,
+    step: 1,
+    unit: '°',
+    hideIf: 'round',
+  },
   { key: 'groundClearance', label: 'Ground clearance', kind: 'number', default: 0.07, min: 0.03, max: 0.12, step: 0.01, unit: 'm' },
   { key: 'mass', label: 'Weight', kind: 'number', default: 55, min: 20, max: 70, step: 1, unit: 'kg' },
 ];
+
+/** The most openings a side of the bumper may have. */
+export const MAX_BUMPER_GAPS = 3;
 
 /** How far the bumper sticks out on each side, as one row in the builder. */
 const bumperSide = (part: string) => ({ row: { name: 'Sticks out', part } });
@@ -63,6 +77,62 @@ export const BUMPER_FIELDS: FieldSpec[] = [
   { key: 'bumperLeft', label: 'Left', kind: 'number', default: 0.08, min: 0, max: 0.3, step: 0.01, unit: 'm', hideIf: 'round', ...bumperSide('left') },
   { key: 'bumperRight', label: 'Right', kind: 'number', default: 0.08, min: 0, max: 0.3, step: 0.01, unit: 'm', hideIf: 'round', ...bumperSide('right') },
   { key: 'bumperHeight', label: 'Band height', kind: 'number', default: 0.13, min: 0.03, max: 0.3, step: 0.01, unit: 'm' },
+  {
+    key: 'bumperCorners',
+    label: 'Outside corners',
+    kind: 'choice',
+    default: 'square',
+    options: [
+      { value: 'square', label: 'Square' },
+      { value: 'round', label: 'Rounded' },
+    ],
+    hideIf: 'round',
+  },
+  {
+    key: 'bumperFace',
+    label: 'Outside face',
+    kind: 'choice',
+    default: 'flat',
+    options: [
+      { value: 'flat', label: 'Flat' },
+      { value: 'round', label: 'Rounded, like fabric over pool noodles' },
+    ],
+  },
+  ...(
+    [
+      ['bumperGapsFront', 'front', 'right'],
+      ['bumperGapsBack', 'back', 'right'],
+      ['bumperGapsLeft', 'left', 'front'],
+      ['bumperGapsRight', 'right', 'front'],
+    ] as const
+  ).map(
+    ([key, side, toward]): FieldSpec => ({
+      key,
+      label: `Gaps in the ${side}`,
+      kind: 'table',
+      columns: [
+        { key: 'at', label: 'Middle (m)', min: -0.6, max: 0.6, digits: 2, default: 0 },
+        { key: 'width', label: 'Width (m)', min: 0.05, max: 1.2, digits: 2, default: 0.3 },
+      ],
+      max: MAX_BUMPER_GAPS,
+      default: [],
+      addLabel: 'Add a gap',
+      addStep: { at: 0.1 },
+      hint: `Where the opening's middle is, from the middle of the ${side}: positive toward the ${toward}.`,
+    }),
+  ),
+  {
+    key: 'bumperNumbers',
+    label: 'Team number where a gap splits a side in two',
+    kind: 'choice',
+    default: 'split',
+    options: [
+      { value: 'split', label: 'Half on each piece, like 16 | 78' },
+      { value: 'repeat', label: 'The whole number on each piece' },
+    ],
+    hideIf: 'round',
+  },
+  { key: 'bumperAngledNumbers', label: 'Team number on angled faces too, such as across cut corners', kind: 'boolean', default: false, hideIf: 'round' },
 ];
 
 export const CHASSIS_FIELDS: FieldSpec[] = [...FRAME_FIELDS, ...BUMPER_FIELDS];

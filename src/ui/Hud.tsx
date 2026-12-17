@@ -18,6 +18,7 @@ const HINTS: { controls: Control[]; label: string; stick?: string; needs?: strin
   { controls: ['turnLeft', 'turnRight'], label: 'Turn', stick: 'Right stick' },
   { controls: ['intake'], label: 'Intake', needs: 'intake' },
   { controls: ['outtake'], label: 'Outtake', needs: 'intake', setting: 'outtake' },
+  { controls: ['switchIntake'], label: 'Switch intake side', needs: 'intake', setting: 'switchable' },
   { controls: ['shoot'], label: 'Shoot', needs: 'shooter' },
   { controls: ['deploy'], label: 'Expand hopper', needs: 'hopper', setting: 'expandable' },
   { controls: ['block'], label: 'Blocker', needs: 'blocker' },
@@ -25,6 +26,8 @@ const HINTS: { controls: Control[]; label: string; stick?: string; needs?: strin
   { controls: ['shoot'], label: 'Place / shoot', needs: 'manipulator' },
   { controls: ['level1', 'level2', 'level3', 'level4'], label: 'L1 to L4', needs: 'manipulator' },
   { controls: ['alignLeft', 'alignRight'], label: 'Line up left / right', needs: 'manipulator' },
+  { controls: ['intake'], label: 'Pick up gear', needs: 'gear', setting: 'floorPickup' },
+  { controls: ['outtake'], label: 'Drop gear', needs: 'gear' },
   { controls: ['climb'], label: 'Climb up / down', needs: 'climber' },
   { controls: ['humanDrop'], label: 'Human player drop' },
   { controls: ['fieldCentric'], label: 'Control mode' },
@@ -34,8 +37,9 @@ const HINTS: { controls: Control[]; label: string; stick?: string; needs?: strin
   { controls: ['pause'], label: 'Pause' },
 ];
 
-/** What a climb is called: a tower level, or in a game with cages, the cage the robot hangs from. */
-function climbLabel(level: number, cages: boolean): string {
+/** What a climb is called: a tower level, or in a game with cages, the cage the robot hangs from, or with ropes, how far up the rope it is. */
+function climbLabel(level: number, cages: boolean, ropes = false): string {
+  if (ropes) return level >= 2 ? 'At the touchpad' : 'On the rope';
   if (!cages) return `Tower level ${level}`;
   return level >= 3 ? 'Deep Cage' : 'Shallow Cage';
 }
@@ -71,6 +75,7 @@ export function Hud() {
   const room = useGame((state) => state.room);
   const game = findGame(useGame((state) => state.gameId));
   const cageGame = (game.cages?.length ?? 0) > 0;
+  const ropeGame = (game.towers ?? []).some((tower) => tower.rope);
   /** The controls a hint shows: the game's own ones where it has them in place of the usual Shoot and Climb. */
   const shown = (id: Control): Control[] => (id === 'shoot' || id === 'climb' ? (game.controls?.[id] ?? [id]) : [id]);
   if (watching) return <WatchingHud />;
@@ -82,7 +87,7 @@ export function Hud() {
       <SpeedCap />
       <div className="hud-bottom-left">
         {telemetry.power && <PowerPanel power={telemetry.power} control={telemetry.gamepad ? padLabel(settings.pad.powerUp) : keyLabel(settings.keys.powerUp)} />}
-        {telemetry.climbLevel > 0 && <div className="panel hud-climb">{climbLabel(telemetry.climbLevel, cageGame)}</div>}
+        {telemetry.climbLevel > 0 && <div className="panel hud-climb">{climbLabel(telemetry.climbLevel, cageGame, ropeGame)}</div>}
         {telemetry.capacity > 0 && (
           <div className="panel hud-held">
             <span className="big">{telemetry.held}</span>

@@ -61,6 +61,8 @@ const garageFor = (alliance: Alliance): GameDefinition => ({
   spawns: [{ ...garage.spawns[0], alliance }],
 });
 const ALLIANCES: Alliance[] = ['blue', 'red'];
+/** A count for the score bar as a whole number, whatever was sent. */
+const wholeCount = (value: unknown): number => Math.max(0, Math.floor(Number(value) || 0));
 
 /** Ties input, simulation and rendering together and runs the frame loop. */
 export class Game {
@@ -411,7 +413,10 @@ export class Game {
     if (!visible) return;
 
     for (const alliance of ALLIANCES) {
-      this.view.setTagLight(`hub-${alliance}`, this.statusOf(alliance)?.light ?? 'on', now);
+      const status = this.statusOf(alliance);
+      this.view.setTagLight(`hub-${alliance}`, status?.light ?? 'on', now);
+      // Other lights a game has, such as the domes over its touchpads.
+      for (const [tag, light] of Object.entries(status?.lights ?? {})) this.view.setTagLight(tag, light, now);
     }
     const drawStart = performance.now();
     // Only the screens that show the field or a robot are drawn in 3D at all.
@@ -490,6 +495,15 @@ export class Game {
         score: match.score(alliance),
         active: status.goalActive,
         progress: status.progress ?? null,
+        // A guest hears these from the host, so they are made whole numbers before the score bar shows them.
+        steamworks: status.steamworks
+          ? {
+              touchpads: wholeCount(status.steamworks.touchpads),
+              rotors: wholeCount(status.steamworks.rotors),
+              kpa: wholeCount(status.steamworks.kpa),
+              ninths: wholeCount(status.steamworks.ninths),
+            }
+          : null,
         teams: this.sim.robots
           .filter((robot) => robot.alliance === alliance)
           // The scoreboard leaves off a version marker such as "v2", as the bumpers do.
@@ -502,6 +516,11 @@ export class Game {
       phaseLabel: match.phase.label,
       phaseRemaining: match.phaseRemaining,
       remaining: match.remaining,
+      // The clock counts down auto, then the whole of teleop.
+      clockLength:
+        match.phase.id === 'auto'
+          ? match.phase.duration
+          : match.phases.filter((phase) => phase.id !== 'auto' && !phase.extra).reduce((sum, phase) => sum + phase.duration, 0),
       elapsed: match.elapsed,
       hold: match.hold,
       holdReason: match.holdReason,

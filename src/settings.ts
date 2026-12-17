@@ -22,6 +22,7 @@ export type Control =
   | 'outtake'
   | 'shoot'
   | 'deploy'
+  | 'switchIntake'
   | 'block'
   | 'climb'
   | 'powerUp'
@@ -55,6 +56,7 @@ export const CONTROLS: { id: Control; label: string; stick?: string }[] = [
   { id: 'outtake', label: 'Outtake' },
   { id: 'shoot', label: 'Shoot' },
   { id: 'deploy', label: 'Expand hopper' },
+  { id: 'switchIntake', label: 'Switch intake side (robots with an intake on each side, used in turn)' },
   { id: 'block', label: 'Blocker' },
   { id: 'climb', label: 'Climb: hold to go up, hold again to come down' },
   { id: 'powerUp', label: 'Use your power-up' },
@@ -173,6 +175,7 @@ export const DEFAULT_SETTINGS: Settings = {
     outtake: 'KeyQ',
     shoot: 'Space',
     deploy: 'KeyE',
+    switchIntake: 'KeyX',
     // The blocker and the climber share a key: few robots have either, and hardly any have both.
     block: 'KeyK',
     climb: 'KeyK',
@@ -209,6 +212,8 @@ export const DEFAULT_SETTINGS: Settings = {
     outtake: 2,
     shoot: 7,
     deploy: 0,
+    // D-pad right.
+    switchIntake: 15,
     block: 1,
     climb: 12,
     powerUp: 13,
@@ -263,6 +268,12 @@ export function readSettings(raw: unknown): Settings {
   const current = saved.controlsVersion === DEFAULT_SETTINGS.controlsVersion;
   result.controlsVersion = DEFAULT_SETTINGS.controlsVersion;
   result.keys = pick(DEFAULT_SETTINGS.keys, current ? result.keys : {});
+  // The switch-intake key came after the rest: a player who has since put another control on its key keeps that key to that one.
+  const savedKeys = current && saved.keys !== null && typeof saved.keys === 'object' ? (saved.keys as Record<string, unknown>) : null;
+  if (savedKeys && typeof savedKeys.switchIntake !== 'string') {
+    const taken = Object.entries(result.keys).some(([control, code]) => control !== 'switchIntake' && code === result.keys.switchIntake);
+    if (taken) result.keys.switchIntake = '';
+  }
   result.pad = pick(DEFAULT_SETTINGS.pad, current ? result.pad : {});
   // Three whole percentages, each from 5 to 100.
   const presets = Array.isArray(result.speedPresets) ? result.speedPresets : [];

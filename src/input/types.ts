@@ -14,6 +14,8 @@ export interface DriverInput {
   shoot: boolean;
   /** Pressed to extend or retract expanding hoppers. */
   deploy: boolean;
+  /** Pressed to swap to the robot's other intake, on robots with intakes used in turn. */
+  switchIntake: boolean;
   /** Pressed to raise or lower shot blockers. */
   block: boolean;
   /** Held next to the tower to grab on and climb. */
@@ -42,6 +44,7 @@ export const NEUTRAL_INPUT: DriverInput = {
   outtake: false,
   shoot: false,
   deploy: false,
+  switchIntake: false,
   block: false,
   climbUp: false,
   climbDown: false,

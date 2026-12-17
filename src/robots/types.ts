@@ -17,6 +17,23 @@ export interface ChassisDef {
   bumperRight?: number;
   /** Height of the bumper band, measured up from the bottom of the frame. */
   bumperHeight?: number;
+  /** Whether the bumper's outside corners are square or rounded. */
+  bumperCorners?: 'square' | 'round';
+  /** Whether the bumper's outside face is flat, or rounded like fabric over pool noodles. */
+  bumperFace?: 'flat' | 'round';
+  /**
+   * Openings in the bumper on each side, such as in front of an intake. `at` is the
+   * middle of the opening from the middle of the side: toward the right on the front
+   * and back, toward the front on the left and right. `width` is how wide it is.
+   */
+  bumperGapsFront?: BumperGap[];
+  bumperGapsBack?: BumperGap[];
+  bumperGapsLeft?: BumperGap[];
+  bumperGapsRight?: BumperGap[];
+  /** Where a gap splits a side about in half: half the team number on each piece, or all of it on each. */
+  bumperNumbers?: 'split' | 'repeat';
+  /** Whether the team number also goes on angled stretches of bumper, such as across a cut corner, where it fits. */
+  bumperAngledNumbers?: boolean;
   /** A round frame: a disc whose diameter is the length, with one ring of bumper as thick as the front bumper. */
   round?: boolean;
   /** How the frame's corners are cut: straight across, or rounded. */
@@ -26,8 +43,16 @@ export interface ChassisDef {
   cornerFR?: number;
   cornerBR?: number;
   cornerBL?: number;
+  /** The angle of the corner cuts from the front and back edges, in degrees: 45 cuts as much off the side as the front or back, 60 makes a hexagon of a wide frame. */
+  cornerAngle?: number;
   /** Height of the centre of mass above the floor. Defaults to a low value. */
   comHeight?: number;
+}
+
+/** An opening in one side of the bumper. */
+export interface BumperGap {
+  at: number;
+  width: number;
 }
 
 interface DrivetrainBase {

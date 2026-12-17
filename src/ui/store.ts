@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { GAMES } from '../games';
-import type { Alliance, Bonus } from '../games/types';
+import type { Alliance, Bonus, SteamworksStatus } from '../games/types';
 import type { CameraMode } from '../render/scene';
 import { DEFAULT_ROBOT_ID, OFFICIAL_ROBOTS, findRobot, robotsForGame } from '../robots';
 import { loadCustomRobots, saveCustomRobots } from '../robots/custom';
@@ -71,6 +71,8 @@ export interface MatchView {
   /** Seconds left in the current period and in the whole match. */
   phaseRemaining: number;
   remaining: number;
+  /** Seconds the clock counts down from in this period: auto's length, then the rest of the match. */
+  clockLength: number;
   /** Seconds the clock has run. */
   elapsed: number;
   /** Seconds the robots are still held still, and why: the countdown before the start or the pause after a period. */
@@ -92,7 +94,9 @@ export interface AllianceView {
   /** Whether its goal is counting right now. */
   active: boolean;
   /** Game pieces scored toward the next bonus, or null if the game has none. */
-  progress: { value: number; goal: number } | null;
+  progress: { value: number; goal: number; unit?: string } | null;
+  /** STEAMWORKS's counts, for its own score bar; null in other games. */
+  steamworks: SteamworksStatus | null;
   teams: TeamView[];
 }
 

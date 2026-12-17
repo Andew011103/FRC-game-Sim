@@ -103,6 +103,8 @@ export const STAT_SCALES = {
   indexTime: { least: 0.1, most: 3, bend: Math.log(0.25) / Math.log(0.4 / 2.9) },
   liftTime: { least: 0.1, most: 3, bend: Math.log(0.25) / Math.log(0.5 / 2.9) },
   climbTime: { least: 0.25, most: 12, bend: Math.log(0.4) / Math.log(2.75 / 11.75) },
+  // The bend puts a quarter second to let a gear go onto a peg at three quarters.
+  placeTime: { least: 0.02, most: 2, bend: Math.log(0.25) / Math.log(0.23 / 1.98) },
   // The bend puts a 4 m algae shot at half.
   algaeRange: { least: 0.5, most: 9, bend: Math.log(0.5) / Math.log(3.5 / 8.5) },
 } as const;
@@ -180,13 +182,17 @@ export function robotStats(def: RobotDefinition): Stat[] {
         averageRate({
           rate: num(part.rate),
           burst: part.burst === true,
+          burstSteady: part.burstSteady === true,
           burstRate: num(part.burstRate),
           burstFrequency: num(part.burstFrequency),
           burstLength: num(part.burstLength),
         }),
     0,
   );
-  const intakeRate = intakes.reduce((sum, part) => sum + num(part.rate), 0);
+  // Intakes used in turn work one at a time, so only the fastest of them counts.
+  const intakeRate =
+    intakes.filter((part) => part.switchable !== true).reduce((sum, part) => sum + num(part.rate), 0) +
+    Math.max(0, ...intakes.filter((part) => part.switchable === true).map((part) => num(part.rate)));
   const capacity = hoppers.reduce(
     (sum, part) => sum + (part.expandable === true ? Math.max(num(part.capacity), num(part.expandedCapacity)) : num(part.capacity)),
     0,
@@ -196,6 +202,11 @@ export function robotStats(def: RobotDefinition): Stat[] {
   const accuracy = shooters.length > 0 ? 1 - spread / 15 : 0;
   const onTheMove = shooters.length > 0 ? Math.max(...shooters.map((part) => num(part.moveAccuracy))) / 100 : 0;
   const shoots = shooters.length > 0;
+  const steamworks = gameOfRobot(def) === 'steamworks-2017';
+  const climber = parts.find((part) => part.type === 'climber');
+  const gear = parts.find((part) => part.type === 'gear');
+  const climb = climber ? cageClimbTime({ climbTime: num(climber.climbTime), speed: num(climber.speed) }) : null;
+  const place = gear ? num(gear.placeTime) : null;
 
   return [
     ...driveStats(def),
@@ -205,7 +216,17 @@ export function robotStats(def: RobotDefinition): Stat[] {
       : none('Intake rate'),
     hoppers.length > 0 ? { label: 'Capacity', text: `${capacity} fuel`, fraction: scaled(capacity, 'capacity'), applies: true } : none('Capacity'),
     shoots ? { label: 'Accuracy', text: `${Math.round(accuracy * 100)}%`, fraction: accuracy, applies: true } : none('Accuracy'),
-    shoots ? { label: 'Shoot on move', text: `${Math.round(onTheMove * 100)}%`, fraction: onTheMove, applies: true } : none('Shoot on move'),
+    // STEAMWORKS robots are told apart by their climbs and gears instead; nobody shot on the move.
+    ...(steamworks
+      ? [
+          climb !== null
+            ? { label: 'Climb time', text: `${climb.toFixed(1)} s`, fraction: quick(climb, 'climbTime'), applies: true }
+            : none('Climb time', 'No climb'),
+          place !== null
+            ? { label: 'Gear placement', text: `${place.toFixed(2)} s`, fraction: quick(place, 'placeTime'), applies: true }
+            : none('Gear placement', 'No gear holder'),
+        ]
+      : [shoots ? { label: 'Shoot on move', text: `${Math.round(onTheMove * 100)}%`, fraction: onTheMove, applies: true } : none('Shoot on move')]),
   ];
 }
 
@@ -222,20 +243,27 @@ export function robotTags(def: RobotDefinition, lowBarClearance: number): string
   const of = (type: string): Parts => parts.filter((part) => part.type === type);
   const tags: string[] = [];
   if (lowBarClearance > 0 && !fitsUnder(def, lowBarClearance)) tags.push('Bump only');
-  if (def.drivetrain.type === 'tank') tags.push('Tank drive');
+  const steamworks = gameOfRobot(def) === 'steamworks-2017';
+  // In 2017 hardly anyone drove swerve, so it is the one that stands out; tank drive was the usual.
+  if (steamworks) {
+    if (def.drivetrain.type === 'swerve') tags.push('Swerve drive');
+  } else if (def.drivetrain.type === 'tank') tags.push('Tank drive');
   // Two tags are hard to tell from the parts alone, so an official robot may set them itself.
   if (def.dualIntake ?? of('intake').length >= 2) tags.push('Dual intake');
   if (of('intake').some((part) => part.outtake === true)) tags.push('Outtake');
   const expanding = of('hopper').filter((part) => part.expandable === true);
   if (expanding.some((part) => part.extensionType === 'net')) tags.push('Hopper net');
-  if (expanding.some((part) => part.extensionType !== 'net')) tags.push('Expanding hopper');
-  if (of('hopper').some((part) => part.openTop === true)) tags.push('Open top');
+  // Nearly every 2017 robot's hopper grew past its frame and was open on top, so those say nothing that year.
+  if (!steamworks && expanding.some((part) => part.extensionType !== 'net')) tags.push('Expanding hopper');
+  if (!steamworks && of('hopper').some((part) => part.openTop === true)) tags.push('Open top');
   const shooters = of('shooter');
   if (gameOfRobot(def) === 'reefscape-2025') {
     // Hardly any REEFSCAPE robot shoots, so the ones that do are marked: a shooter, or an end effector that shoots algae.
     if (shooters.length > 0 || of('manipulator').some((part) => part.algae === true && part.algaeEffector === 'shoot')) tags.push('Shoots Algae');
   } else if (shooters.length === 0) tags.push('No shooter');
-  else if (shooters.every((part) => part.canPass === false)) tags.push('No passing');
+  // STEAMWORKS has nowhere to pass to.
+  else if (gameOfRobot(def) !== 'steamworks-2017' && shooters.every((part) => part.canPass === false)) tags.push('No passing');
+  if (of('gear').some((part) => part.floorPickup === true)) tags.push('Ground gear intake');
   const turrets = shooters.filter((part) => part.turret === true);
   const ranges = turrets.map((part) => (typeof part.turretRange === 'number' ? part.turretRange : 360));
   const double = def.doubleTurret ?? turrets.length >= 2;

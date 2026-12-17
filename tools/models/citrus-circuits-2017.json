@@ -1,0 +1,1 @@
+{"frame": [[0,-1,0],[0,0,1],[-1,0,0]], "origin": [0, 3, -8], "skip": [], "proxy": ["wheel_omni", "wheel_wcp"], "tolerance": 2.0, "maxSegments": 16, "minSegments": 5, "minCurved": 20, "minHole": 20, "minSolid": 45, "groups": {"frontmag": ["1678-17-A-0000/frontmag"]}}

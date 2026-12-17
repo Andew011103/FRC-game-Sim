@@ -3,7 +3,9 @@ import { frameTop, outlineOf } from '../../robots/chassis';
 import { boxOutline, hasCuts, type Point } from '../../robots/outline';
 import { CORNER_FIELDS } from '../../robots/spec';
 import type { SubsystemDef } from '../../robots/types';
+import { HOPPER_WALL_GROUPS, passThroughPieces } from '../groups';
 import { add, conjugate, rotate, scale, v3, type Vec3 } from '../math';
+import type { SimWorld } from '../world';
 import {
   Toggle,
   SHAPE_SECTION,
@@ -16,6 +18,7 @@ import {
   sideOr,
   type PartView,
   type Shape,
+  type Side,
   type Subsystem,
   type SubsystemContext,
   type SubsystemEnv,
@@ -35,13 +38,16 @@ interface HopperSettings extends Shape {
   cornerBL: number;
   capacity: number;
   expandable: boolean;
+  /** The extension comes out the first time the robot intakes, as a hopper that unfolds with the intake; the expand key puts it away. */
+  deployWithIntake: boolean;
   /**
    * A slide comes out when the driver presses the key. A net stretches out on
    * its own as fuel comes in past the hopper's capacity, as far as the extra
    * fuel needs, and shrinks back as it leaves.
    */
   extensionType: 'slide' | 'net';
-  expandDirection: Direction;
+  /** 'intake': toward whichever of the robot's intakes used in turn is in use, on a robot with one on each side. */
+  expandDirection: Direction | 'intake';
   expandDistance: number;
   expandTime: number;
   extWidth: number;
@@ -85,6 +91,16 @@ const DRUM_POINTS = 32;
 const FLAT_NET = 0.01;
 /** The most pieces that can spill out of a closing extension in one simulation step. */
 const SPILL_PER_STEP = 3;
+/** How thick the walls of a hopper holding loose fuel are: thick enough that fuel thrown against them by a hard stop does not pass through. */
+const WALL = 0.08;
+/**
+ * How high off the carpet the floor's underside must stay, so it clears a 5 in ball lying there
+ * and an intake under the hopper can take it in, and how thin the floor may get to keep there.
+ */
+const FLOOR_CLEARANCE = 0.14;
+const THINNEST_FLOOR = 0.02;
+/** Where a piece fed into a hopper of loose fuel may go: tries at each height, from the bottom up. */
+const DROP_TRIES = 10;
 
 /**
  * Stores game pieces. An expanding hopper slides an extension out of one
@@ -102,6 +118,8 @@ class Hopper implements Subsystem {
   private readonly extensionFill: PartView | null = null;
   /** How far out the extension is, from 0 (retracted) to 1 (fully out). */
   private extent = 0;
+  /** The way the extension comes out right now: its setting, or for one that follows the intake in use, that intake's side. */
+  private side: Direction;
   /** Size and centre of the hopper's own box, in the robot's own space. */
   private readonly size: Vec3;
   private readonly center: Vec3;
@@ -111,6 +129,9 @@ class Hopper implements Subsystem {
   /** Whether the extension is a net, which stretches with the fuel in it instead of sliding out. */
   private readonly net: boolean;
   private readonly robot: SubsystemEnv['robot'];
+  /** Keeps its fuel loose, held in by solid walls: the floor, then the back, front, left and right. */
+  readonly physical: boolean;
+  private readonly walls: Collider[] = [];
   /**
    * For a net coming out of the side of a hopper with cut corners, or of a
    * round one: the hopper's outline on that side, which the net carries out
@@ -124,6 +145,7 @@ class Hopper implements Subsystem {
   ) {
     const { robot, world } = env;
     this.robot = robot;
+    this.physical = env.physicalHoppers === true;
     const shape: PartView['shape'] = settings.round ? 'cylinder' : 'box';
     // A hopper with cut corners is drawn, and fills, in its own shape.
     const outline =
@@ -134,12 +156,14 @@ class Hopper implements Subsystem {
     this.center = shapeCenter(settings, robot);
     this.extensionSize = this.size;
     this.extensionCenter = this.center;
-    this.net = settings.expandable && settings.extensionType === 'net';
+    this.side = settings.expandDirection === 'intake' ? 'left' : settings.expandDirection;
+    // Following the intake in use, it slides; a net only ever grows one way.
+    this.net = settings.expandable && settings.extensionType === 'net' && settings.expandDirection !== 'intake';
     // A net the same size as the hopper takes the hopper's shape: a prism of its outline going up,
     // or its end, cut or rounded, carried out to the side.
     const sameSize = settings.extWidth === 0 && settings.extHeight === 0 && settings.extShift === 0 && settings.extLift === 0;
     const up = settings.expandDirection === 'up';
-    this.netEnd = this.net && sameSize && !up ? netEndOf(settings) : null;
+    this.netEnd = this.net && sameSize && !up ? netEndOf(settings, this.side) : null;
     const netLook: Pick<PartView, 'shape' | 'outline'> = this.net && sameSize && up ? { shape, outline } : {};
     this.parts = [{ ...shapePart(settings, robot, { opacity: 0.55 }), shape, outline }];
     const level = (): PartView => ({
@@ -150,6 +174,7 @@ class Hopper implements Subsystem {
       pitch: 0,
       visible: false,
       notMechanism: true,
+      level: true,
     });
 
     if (settings.expandable) {
@@ -171,10 +196,23 @@ class Hopper implements Subsystem {
         RAPIER.ColliderDesc.cuboid(settings.sizeX / 2, settings.sizeY / 2, settings.sizeZ / 2)
           .setDensity(0)
           .setFriction(0.25)
-          .setCollisionGroups(robot.movingGroups),
+          // Loose fuel lies inside it, held in by the hopper's walls.
+          .setCollisionGroups(this.physical ? passThroughPieces(robot.movingGroups) : robot.movingGroups),
         robot.body,
       );
       this.apply();
+    }
+
+    if (this.physical) {
+      for (let i = 0; i < 5; i++) {
+        this.walls.push(
+          world.createCollider(
+            RAPIER.ColliderDesc.cuboid(0.1, 0.1, 0.1).setDensity(0).setFriction(0.35).setRestitution(0.1).setCollisionGroups(HOPPER_WALL_GROUPS),
+            robot.body,
+          ),
+        );
+      }
+      this.placeWalls();
     }
 
     this.fill = { ...level(), shape, outline };
@@ -200,8 +238,8 @@ class Hopper implements Subsystem {
   private netOutline(size: [number, number, number], grow = 0): { x: number; z: number }[] {
     const end = this.netEnd!;
     // Only ever to the side: a net going up keeps the hopper's own outline.
-    const { sign } = DIRECTIONS[this.settings.expandDirection];
-    const axis = DIRECTIONS[this.settings.expandDirection].axis as 'x' | 'z';
+    const { sign } = DIRECTIONS[this.side];
+    const axis = DIRECTIONS[this.side].axis as 'x' | 'z';
     const across = axis === 'x' ? 'z' : 'x';
     const box = { x: size[0] + grow, z: size[2] + grow };
     const length = Math.max(0, box[axis] - end.depth);
@@ -231,7 +269,7 @@ class Hopper implements Subsystem {
     const unturn = conjugate(robot.rotation());
     const top = this.center.y + s.sizeY / 2;
     for (let i = 0; i < pieces.count && robot.held.length < robot.capacity(); i++) {
-      if (pieces.heldBy[i] !== -1) continue;
+      if (pieces.heldBy[i] !== -1 || pieces.shapes[i] === 'gear') continue;
       const k = i * 3;
       // Quick check first: only pieces near the robot are worth turning into its own space.
       if (Math.abs(pieces.cur[k] - position.x) > 1.5 || Math.abs(pieces.cur[k + 2] - position.z) > 1.5) continue;
@@ -259,7 +297,8 @@ class Hopper implements Subsystem {
   }
 
   step(ctx: SubsystemContext): void {
-    if (this.settings.openTop) this.catchFromAbove(ctx);
+    // Loose fuel falls in by itself.
+    if (this.settings.openTop && !this.physical) this.catchFromAbove(ctx);
     const { robot, input, dt } = ctx;
     const s = this.settings;
     const extra = Math.max(0, s.expandedCapacity - s.capacity);
@@ -275,19 +314,29 @@ class Hopper implements Subsystem {
       }
     } else if (this.extension) {
       this.toggle.update(input.deploy);
-      const goal = this.toggle.on ? 1 : 0;
+      if (s.deployWithIntake && input.intake) this.toggle.on = true;
+      // Following the intake in use: on a swap it closes on the old side first, then comes out on the new one.
+      const wanted = s.expandDirection === 'intake' ? (robot.intakeInUse()?.intakeSide ?? this.side) : this.side;
+      if (wanted !== this.side && this.extent === 0) {
+        this.side = wanted;
+        this.apply();
+      }
+      const goal = this.toggle.on && wanted === this.side ? 1 : 0;
       if (this.extent !== goal) {
         const change = dt / s.expandTime;
         this.extent = goal > this.extent ? Math.min(1, this.extent + change) : Math.max(0, this.extent - change);
         this.apply();
       }
       // As the extension closes, whatever no longer fits spills out of it. The hopper itself stays full.
-      if (!this.toggle.on) {
+      // Loose fuel is pushed out by the closing walls by itself.
+      if (!this.toggle.on && !this.physical) {
         const room = robot.capacity() - this.capacity() + s.capacity + Math.round(extra * this.extent);
         for (let i = 0; i < SPILL_PER_STEP && robot.held.length > room; i++) this.spill(ctx);
       }
     }
 
+    // Loose fuel shows itself.
+    if (this.physical) return;
     showLevel(this.fill, this.size, this.center, Math.min(1, mine / s.capacity));
     if (this.extensionFill && this.net) {
       // A net only holds what stretched it, so whatever of it is out is full: one yellow shape with the hopper.
@@ -299,11 +348,104 @@ class Hopper implements Subsystem {
     }
   }
 
+  /** How far out the extension is on this side, read from where its part is, so it holds on a player's copy too. */
+  outToward(side: Side): number {
+    const part = this.extensionPart;
+    if (!part || !part.visible || this.net || this.settings.expandDirection !== 'intake') return 0;
+    const { axis, sign } = DIRECTIONS[side];
+    if (Math.sign(part.position[axis] - this.center[axis]) !== sign) return 0;
+    return this.deployFraction();
+  }
+
+  deployFraction(): number {
+    const part = this.extensionPart;
+    if (!part || !part.visible || this.net) return 0;
+    const { axis } = DIRECTIONS[this.side];
+    const length = part.size[axis === 'x' ? 0 : axis === 'y' ? 1 : 2] - (this.netEnd?.depth ?? 0);
+    return Math.min(1, Math.max(0, length / this.settings.expandDistance));
+  }
+
+  /** The space inside: the hopper's own box and, while it is out, its extension, as one box around both. */
+  container(): { center: Vec3; size: Vec3 } | null {
+    if (!this.physical) return null;
+    const boxes = [this.parts[0]];
+    if (this.extensionPart?.visible) boxes.push(this.extensionPart);
+    const lo = v3(Infinity, Infinity, Infinity);
+    const hi = v3(-Infinity, -Infinity, -Infinity);
+    for (const { position, size } of boxes) {
+      lo.x = Math.min(lo.x, position.x - size[0] / 2);
+      lo.y = Math.min(lo.y, position.y - size[1] / 2);
+      lo.z = Math.min(lo.z, position.z - size[2] / 2);
+      hi.x = Math.max(hi.x, position.x + size[0] / 2);
+      hi.y = Math.max(hi.y, position.y + size[1] / 2);
+      hi.z = Math.max(hi.z, position.z + size[2] / 2);
+    }
+    return { center: scale(add(lo, hi), 0.5), size: v3(hi.x - lo.x, hi.y - lo.y, hi.z - lo.z) };
+  }
+
+  /** Puts the walls around the space inside as it is now, their inner faces on its sides. */
+  private placeWalls(): void {
+    const box = this.container();
+    if (!box || this.walls.length < 5) return;
+    const { center: c, size: s } = box;
+    const h = WALL / 2;
+    const place = (collider: Collider, at: Vec3, half: Vec3) => {
+      collider.setHalfExtents(half);
+      collider.setTranslationWrtParent(at);
+    };
+    // The floor goes no wider than the hopper, and no lower than a ball lying on the carpet: thick
+    // as it hangs past the frame, it would push fuel along ahead of the intake under it.
+    const aboveCarpet = c.y - s.y / 2 + this.robot.rig.rideHeight;
+    const floor = Math.min(WALL, Math.max(THINNEST_FLOOR, aboveCarpet - FLOOR_CLEARANCE)) / 2;
+    place(this.walls[0], v3(c.x, c.y - s.y / 2 - floor, c.z), v3(s.x / 2, floor, s.z / 2));
+    place(this.walls[1], v3(c.x - s.x / 2 - h, c.y, c.z), v3(h, s.y / 2, s.z / 2 + WALL));
+    place(this.walls[2], v3(c.x + s.x / 2 + h, c.y, c.z), v3(h, s.y / 2, s.z / 2 + WALL));
+    place(this.walls[3], v3(c.x, c.y, c.z - s.z / 2 - h), v3(s.x / 2, s.y / 2, h));
+    place(this.walls[4], v3(c.x, c.y, c.z + s.z / 2 + h), v3(s.x / 2, s.y / 2, h));
+  }
+
+  /**
+   * Puts a piece the robot has just taken into the hopper, where it would
+   * come to rest: the lowest spot clear of the fuel already in it. When it is
+   * full to the brim, the piece goes on top of the heap, and may roll off.
+   */
+  dropIn(sim: SimWorld, piece: number): void {
+    const box = this.container();
+    if (!box) return;
+    const { pieces } = sim;
+    const robot = this.robot;
+    const radius = pieces.radii[piece];
+    const { center: c, size: s } = box;
+    const position = robot.position();
+    const rot = robot.rotation();
+    const unturn = conjugate(rot);
+    const others = robot.held.filter((other) => other !== piece).map((other) => rotate(unturn, v3(pieces.cur[other * 3] - position.x, pieces.cur[other * 3 + 1] - position.y, pieces.cur[other * 3 + 2] - position.z)));
+    const spanX = Math.max(0, s.x / 2 - radius - 0.005);
+    const spanZ = Math.max(0, s.z / 2 - radius - 0.005);
+    const clear = (spot: Vec3) => others.every((o) => (o.x - spot.x) ** 2 + (o.y - spot.y) ** 2 + (o.z - spot.z) ** 2 >= (2 * radius) ** 2);
+    let local: Vec3 | null = null;
+    for (let y = c.y - s.y / 2 + radius + 0.003; y <= c.y + s.y / 2 - radius && !local; y += radius) {
+      for (let attempt = 0; attempt < DROP_TRIES; attempt++) {
+        const spot = v3(c.x + (sim.random() * 2 - 1) * spanX, y, c.z + (sim.random() * 2 - 1) * spanZ);
+        if (clear(spot)) {
+          local = spot;
+          break;
+        }
+      }
+    }
+    // Full: on top of the heap, over the rim.
+    local ??= v3(c.x + (sim.random() * 2 - 1) * spanX, c.y + s.y / 2 + radius * 1.5, c.z + (sim.random() * 2 - 1) * spanZ);
+    const at = add(position, rotate(rot, local));
+    pieces.release(piece, at, robot.pointVelocity(at));
+    // Fuel thrown about inside a hopper moves fast against its walls.
+    pieces.bodies[piece].enableCcd(true);
+  }
+
   /** Drops one held piece out of the open end of the extension (or of the hopper, once that has closed). */
   private spill({ sim, robot }: SubsystemContext): void {
     const piece = robot.takePiece();
     if (piece === undefined) return;
-    const { axis, sign, width, height } = DIRECTIONS[this.settings.expandDirection];
+    const { axis, sign, width, height } = DIRECTIONS[this.side];
     const open = this.extent > 0;
     const size = open ? this.extensionSize : this.size;
     const local = { ...(open ? this.extensionCenter : this.center) };
@@ -325,6 +467,7 @@ class Hopper implements Subsystem {
   reset(): void {
     this.toggle.reset();
     this.extent = 0;
+    if (this.settings.expandDirection === 'intake') this.side = 'left';
     this.apply();
   }
 
@@ -338,9 +481,12 @@ class Hopper implements Subsystem {
     const out = this.net || this.extent > 0;
     part.visible = out;
     this.extension.setEnabled(this.net ? length > FLAT_NET * 2 : out);
-    if (!out) return;
+    if (!out) {
+      this.placeWalls();
+      return;
+    }
 
-    const { axis, sign, width, height } = DIRECTIONS[s.expandDirection];
+    const { axis, sign, width, height } = DIRECTIONS[this.side];
     const size = { ...this.size };
     const center = { ...this.center };
     // Zero means "the same as the hopper" for the extension's own width and height.
@@ -359,6 +505,7 @@ class Hopper implements Subsystem {
     part.position = center;
     this.extension.setHalfExtents(scale(size, 0.5));
     this.extension.setTranslationWrtParent(center);
+    this.placeWalls();
   }
 }
 
@@ -379,9 +526,9 @@ function showLevel(part: PartView, box: Vec3, center: Vec3, fraction: number, ma
  * rounded: its outline points there, in order from one side to the other, and
  * how deep the cut or rounded part is. Null when that end is square.
  */
-function netEndOf(s: HopperSettings): { points: Point[]; depth: number } | null {
-  const { sign } = DIRECTIONS[s.expandDirection];
-  const axis = DIRECTIONS[s.expandDirection].axis as 'x' | 'z';
+function netEndOf(s: HopperSettings, direction: Direction): { points: Point[]; depth: number } | null {
+  const { sign } = DIRECTIONS[direction];
+  const axis = DIRECTIONS[direction].axis as 'x' | 'z';
   const across = axis === 'x' ? 'z' : 'x';
   const half = (axis === 'x' ? s.sizeX : s.sizeZ) / 2;
   const halfAcross = (axis === 'x' ? s.sizeZ : s.sizeX) / 2;
@@ -448,6 +595,14 @@ export const hopperSpec: SubsystemSpec = {
     ...inSection('Expansion', [
     { key: 'expandable', label: 'Expands', kind: 'boolean', default: false },
     {
+      key: 'deployWithIntake',
+      label: 'Comes out the first time the robot intakes, with the intake (the expand key puts it away)',
+      kind: 'boolean',
+      default: false,
+      showIf: 'expandable',
+      showWhen: { key: 'extensionType', value: 'slide' },
+    },
+    {
       key: 'extensionType',
       label: 'Extension',
       kind: 'choice',
@@ -469,6 +624,7 @@ export const hopperSpec: SubsystemSpec = {
         { value: 'left', label: 'Left' },
         { value: 'right', label: 'Right' },
         { value: 'up', label: 'Up' },
+        { value: 'intake', label: 'Toward the intake in use (an intake on each side, used in turn: slides only)' },
       ],
       ...whenExpandable,
     },

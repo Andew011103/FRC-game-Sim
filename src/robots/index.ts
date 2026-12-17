@@ -63,12 +63,11 @@ export function officialIdOf(robot: Pick<RobotDefinition, 'name' | 'game'>, offi
   return !taken || gameOfRobot(taken) === game ? id : `${id}-${game}`;
 }
 
-/**
- * The robots to offer for a game: those built for it. The practice field
- * takes any robot.
- */
+/** The robots to offer for a game: those built for it. The practice field takes any robot. */
+const ANY_ROBOT_GAMES = new Set(['sandbox']);
+
 export function robotsForGame<T extends RobotDefinition>(robots: T[], gameId: string): T[] {
-  if (gameId === 'sandbox') return robots;
+  if (ANY_ROBOT_GAMES.has(gameId)) return robots;
   return robots.filter((robot) => gameOfRobot(robot) === gameId);
 }
 

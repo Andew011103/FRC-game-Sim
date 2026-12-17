@@ -65,4 +65,23 @@ describe('game controls', () => {
     const settings = readSettings(saved);
     expect(settings.keys).toMatchObject({ shoot: 'KeyX', reefScore: 'KeyK', reefScore2: 'Space', reefClimb: 'KeyV' });
   });
+
+  it('X switches intake sides, a press at a time', () => {
+    const controls = configuredGame('steamworks-2017').controls;
+    expect(input.read(false, controls).switchIntake).toBe(false);
+    keyboard.press('KeyX');
+    expect(input.read(false, controls).switchIntake).toBe(true);
+    keyboard.lift('KeyX');
+    expect(input.read(false, controls).switchIntake).toBe(false);
+  });
+
+  it('saved settings from before the switch-intake key get X for it, unless they put something else on X', () => {
+    const saved = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+    delete saved.keys.switchIntake;
+    expect(readSettings(saved).keys.switchIntake).toBe('KeyX');
+    saved.keys.shoot = 'KeyX';
+    const settings = readSettings(saved);
+    expect(settings.keys.shoot).toBe('KeyX');
+    expect(settings.keys.switchIntake).toBe('');
+  });
 });

@@ -4,8 +4,9 @@ import { NEUTRAL_INPUT, type DriverInput } from '../input/types';
 import type { RobotDefinition } from '../robots/types';
 import { Match, type MatchMode } from './match';
 import { quatFromEuler, seededRandom, v3, type Quat, type Vec3 } from './math';
-import { FIELD_GROUPS, LOW_BAR_GROUPS, MOVING_GROUPS } from './groups';
+import { FIELD_GROUPS, LOW_BAR_GROUPS, MOVING_GROUPS, ROBOTS_ONLY_GROUPS } from './groups';
 import { PieceSet } from './pieces';
+import { shapeHulls } from '../games/shapes';
 import { SimRobot } from './robot';
 
 /** The simulation always advances in steps of this many seconds. */
@@ -101,7 +102,7 @@ export class SimWorld {
   /** Puts a robot on one of the game's starting spots, or at a place of the caller's choosing on that alliance. */
   addRobot(def: RobotDefinition, spawnIndex = 0, at?: { x: number; z: number; yaw: number }): SimRobot {
     const spawn = { ...this.game.spawns[spawnIndex % this.game.spawns.length], ...at };
-    const robot = new SimRobot(this.world, def, spawn, SIM_DT, this.robots.length, this.showcase);
+    const robot = new SimRobot(this.world, def, spawn, SIM_DT, this.robots.length, this.showcase, this.game.physicalHoppers === true);
     this.robots.push(robot);
 
     // Robots start holding the game's preload, or as much of it as fits.
@@ -109,7 +110,9 @@ export class SimWorld {
     for (let i = 0; i < preload; i++) {
       const piece = this.pieces.takeReserve(robot.index);
       if (piece === undefined) break;
-      robot.held.push(piece);
+      // Loose fuel is set down in the hopper; otherwise it is simply inside.
+      if (robot.physicalHoppers.length > 0) robot.store(this, piece);
+      else robot.held.push(piece);
     }
     return robot;
   }
@@ -270,17 +273,26 @@ export class SimWorld {
         .setRotation(quatFromEuler(...(element.rotation ?? [0, 0, 0]))),
     );
     const [sx, sy, sz] = element.size;
-    this.world.createCollider(
-      (element.pipe
-        ? // A cylinder stands along y; turned a quarter turn about z, it lies along the element's x.
-          RAPIER.ColliderDesc.cylinder(sx / 2, sy / 2).setRotation(quatFromEuler(0, 0, -Math.PI / 2))
-        : RAPIER.ColliderDesc.cuboid(sx / 2, sy / 2, sz / 2)
-      )
-        .setFriction(friction)
-        .setFrictionCombineRule(combine)
-        .setCollisionGroups(element.lowBar ? LOW_BAR_GROUPS : FIELD_GROUPS),
-      body,
-    );
+    const descs: RAPIER.ColliderDesc[] = element.shape
+      ? shapeHulls(element).flatMap((corners) => {
+          const desc = RAPIER.ColliderDesc.convexHull(new Float32Array(corners.flat()));
+          return desc ? [desc] : [];
+        })
+      : [
+          element.pipe
+            ? // A cylinder stands along y; turned a quarter turn about z, it lies along the element's x.
+              RAPIER.ColliderDesc.cylinder(sx / 2, sy / 2).setRotation(quatFromEuler(0, 0, -Math.PI / 2))
+            : RAPIER.ColliderDesc.cuboid(sx / 2, sy / 2, sz / 2),
+        ];
+    for (const desc of descs) {
+      this.world.createCollider(
+        desc
+          .setFriction(friction)
+          .setFrictionCombineRule(combine)
+          .setCollisionGroups(element.lowBar ? LOW_BAR_GROUPS : element.robotsOnly ? ROBOTS_ONLY_GROUPS : FIELD_GROUPS),
+        body,
+      );
+    }
   }
 }
 
@@ -295,10 +307,14 @@ function perimeterWalls(game: GameDefinition): BoxElement[] {
   const { length, width, wallHeight: h } = game.field;
   const t = 0.1;
   const side = { color: '#cbd5e1', opacity: 0.25 };
-  return [
+  const walls: BoxElement[] = [
     { size: [t, h, width + 2 * t], position: [-(length / 2 + t / 2), h / 2, 0], color: '#3b82f6', opacity: 0.35 },
     { size: [t, h, width + 2 * t], position: [length / 2 + t / 2, h / 2, 0], color: '#ef4444', opacity: 0.35 },
     { size: [length, h, t], position: [0, h / 2, -(width / 2 + t / 2)], ...side },
     { size: [length, h, t], position: [0, h / 2, width / 2 + t / 2], ...side },
   ];
+  // A field open at its ends lets game pieces roll through them; robots are still held in.
+  if (game.field.openEnds) for (const wall of walls.slice(0, 2)) wall.robotsOnly = true;
+  // A game that draws its own walls still needs these to be felt.
+  return game.field.ownWalls ? walls.map((wall) => ({ ...wall, hidden: true })) : walls;
 }

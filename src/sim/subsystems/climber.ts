@@ -33,6 +33,8 @@ interface ClimberSettings extends Shape {
 /** How close the robot's centre must be to its tower to grab on. */
 const GRAB_RANGE_X = 0.8;
 const GRAB_RANGE_Z = 0.9;
+/** How close a climber must be to a rope to catch it. */
+const ROPE_REACH = 0.5;
 /** How far the bumpers must clear a rung to count as above it. */
 const RUNG_CLEARANCE = 0.06;
 const LEVEL_1_LIFT = 0.12;
@@ -43,6 +45,11 @@ const SHALLOW_REACH = 0.25;
 const CAGE_LIFT = 0.15;
 /** The shortest a climb takes, however little it moves the robot. */
 const MIN_CLIMB_TIME = 0.25;
+/** On a rope: how close the top of the climber must come to the touchpad to press it, and how soon in the climb it is pulled in under the rope. */
+const TOUCHPAD_REACH = 0.0254;
+const ROPE_SWING = 0.12;
+/** Once the drivers' time is up, how long a climb still going up takes to slow to a stop. */
+const COAST_SECONDS = 0.8;
 
 /** About how long a climb onto a cage takes: the time it is set to, or else lifting the robot clear of the carpet at its speed. */
 export function cageClimbTime(s: { climbTime: number; speed: number }): number {
@@ -61,6 +68,13 @@ interface Climb {
   toRot: Quat;
   progress: number;
   duration: number;
+  /** How fast it is going right now, as a share of the climb a second: up, or down if less than 0. */
+  rate: number;
+  /**
+   * On a rope: the top of the climber, where it holds the rope, in the robot's own frame, and
+   * where it is in the world at each end of the climb. The robot hangs and turns about it.
+   */
+  grip?: { local: Vec3; from: Vec3; to: Vec3 };
 }
 
 /**
@@ -91,7 +105,7 @@ class Climber implements Subsystem {
 
     const cages = sim.game.cages ?? [];
     if (cages.length > 0) {
-      this.stepCage(cages, input, dt, rest);
+      this.stepCage(cages, input, dt, rest, coasting(sim));
       return;
     }
 
@@ -100,21 +114,89 @@ class Climber implements Subsystem {
       const tower = this.towerInReach(sim.game.towers ?? []);
       if (!tower) return;
       this.tower = tower;
+      if (tower.rope && tower.touchpad !== undefined) {
+        this.grabRope(tower, tower.touchpad, rest);
+        this.move(input, dt, coasting(sim));
+        this.climbLevel = this.levelAt(tower, rest);
+        return;
+      }
       // Climbs straight up from where it stands, turning to its final pose on the way.
       const toRot = this.endRotation();
       const at = robot.position();
-      this.grab(v3(at.x, this.topHeight(tower, rest, toRot), at.z), toRot);
+      const to = v3(at.x, this.topHeight(tower, rest, toRot), at.z);
+      if (tower.rope) {
+        // Winds itself up the rope, so it ends with its climber right under where the rope hangs.
+        const mount = rotate(toRot, v3(this.settings.x, 0, this.settings.z));
+        to.x = tower.x - mount.x;
+        to.z = tower.z - mount.z;
+      }
+      this.grab(to, toRot);
     }
-    this.move(input, dt);
+    this.move(input, dt, coasting(sim));
     this.climbLevel = this.levelAt(this.tower!, rest);
     if (input.climbDown && this.climb!.progress <= 0) this.letGo();
+  }
+
+  /**
+   * Takes hold of a rope with the top of the climber, to climb it until that
+   * presses the touchpad above. The robot is pulled in under the rope as it
+   * starts, then hangs from the climber and turns about it.
+   */
+  private grabRope(tower: Tower, touchpad: number, rest: number): void {
+    const { robot } = this.env;
+    const s = this.settings;
+    const local = v3(s.x, s.bottom + s.sizeY - rest, s.z);
+    const from = add(robot.position(), rotate(robot.rotation(), local));
+    this.grab(robot.position(), this.endRotation());
+    this.climb!.grip = { local, from, to: v3(tower.x, touchpad, tower.z) };
+    // As long as the climb takes to lift the climber all the way up.
+    if (s.climbTime <= 0) this.climb!.duration = Math.max(MIN_CLIMB_TIME, (touchpad - from.y) / s.speed);
+  }
+
+  /**
+   * Where a robot hanging from a rope is, a share `t` of the way up: the top of
+   * the climber on the rope, and the robot turned about it the same share of
+   * the way, unless that would put it into the carpet. Then it turns only so
+   * far, dragging its lowest edge until it is lifted clear.
+   */
+  private ropePose(climb: Climb, t: number): { at: Vec3; rot: Quat } {
+    const grip = climb.grip!;
+    const rest = this.env.robot.rig.rideHeight - this.env.robot.half.y;
+    const swing = Math.min(1, t / ROPE_SWING);
+    const ease = swing * swing * (3 - 2 * swing);
+    const g = v3(
+      grip.from.x + (grip.to.x - grip.from.x) * ease,
+      grip.from.y + (grip.to.y - grip.from.y) * t,
+      grip.from.z + (grip.to.z - grip.from.z) * ease,
+    );
+    const pose = (u: number) => {
+      const rot = quatSlerp(climb.fromRot, climb.toRot, u);
+      return { at: sub(g, rotate(rot, grip.local)), rot };
+    };
+    const clear = (u: number) => {
+      const { at, rot } = pose(u);
+      return at.y - this.below(rot) >= rest - 1e-4;
+    };
+    if (clear(t)) return pose(t);
+    // The furthest it can turn yet and stay out of the carpet.
+    let lo = 0;
+    let hi = t;
+    for (let i = 0; i < 12; i++) {
+      const mid = (lo + hi) / 2;
+      if (clear(mid)) lo = mid;
+      else hi = mid;
+    }
+    const held = pose(lo);
+    // Still in the carpet even untilted, as when it grabbed on: kept at its height.
+    held.at.y = Math.max(held.at.y, rest + this.below(held.rot));
+    return held;
   }
 
   /**
    * Climbing a cage: grab one in reach, then lift the robot clear of the
    * carpet, moving onto a deep cage as it goes; climb down to let go.
    */
-  private stepCage(cages: CageSpot[], input: SubsystemContext['input'], dt: number, rest: number): void {
+  private stepCage(cages: CageSpot[], input: SubsystemContext['input'], dt: number, rest: number, coast: boolean): void {
     const { robot } = this.env;
     if (!this.climb) {
       if (!input.climbUp) return;
@@ -133,7 +215,7 @@ class Climber implements Subsystem {
       this.cage = cage;
       this.grab(to, toRot);
     }
-    this.move(input, dt);
+    this.move(input, dt, coast);
     // Off the carpet on a deep cage counts as 3, on a shallow one as 2.
     const off = this.climb!.progress >= 0.9;
     this.climbLevel = off ? (this.cage!.kind === 'deep' ? 3 : 2) : 0;
@@ -159,7 +241,7 @@ class Climber implements Subsystem {
     const fromRot = robot.rotation();
     const s = this.settings;
     const duration = Math.max(MIN_CLIMB_TIME, s.climbTime > 0 ? s.climbTime : length(sub(to, from)) / s.speed);
-    this.climb = { from, fromRot, to, toRot, progress: 0, duration };
+    this.climb = { from, fromRot, to, toRot, progress: 0, duration, rate: 0 };
     this.pose = { at: from, rot: fromRot };
     robot.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, true);
     robot.climbing = true;
@@ -168,15 +250,22 @@ class Climber implements Subsystem {
   /**
    * Climbs on while climb up is held, or back down while climb down is: the
    * robot's position and turn both go the same share of the way, so they
-   * start and finish together.
+   * start and finish together. Once the drivers' time is up, a climb still
+   * going up slows to a stop rather than stopping dead.
    */
-  private move(input: SubsystemContext['input'], dt: number): void {
+  private move(input: SubsystemContext['input'], dt: number, coast = false): void {
     const climb = this.climb!;
-    const step = dt / climb.duration;
-    if (input.climbUp) climb.progress = Math.min(1, climb.progress + step);
-    else if (input.climbDown) climb.progress = Math.max(0, climb.progress - step);
+    const full = 1 / climb.duration;
+    if (input.climbUp) climb.rate = full;
+    else if (input.climbDown) climb.rate = -full;
+    else if (coast && climb.rate > 0) climb.rate = Math.max(0, climb.rate - (full / COAST_SECONDS) * dt);
+    else climb.rate = 0;
+    climb.progress = Math.min(1, Math.max(0, climb.progress + climb.rate * dt));
+    if (climb.progress >= 1 || climb.progress <= 0) climb.rate = 0;
     const t = climb.progress;
-    this.pose = { at: add(climb.from, scale(sub(climb.to, climb.from), t)), rot: quatSlerp(climb.fromRot, climb.toRot, t) };
+    this.pose = climb.grip
+      ? this.ropePose(climb, t)
+      : { at: add(climb.from, scale(sub(climb.to, climb.from), t)), rot: quatSlerp(climb.fromRot, climb.toRot, t) };
     this.env.robot.body.setNextKinematicTranslation(this.pose.at);
     this.env.robot.body.setNextKinematicRotation(this.pose.rot);
   }
@@ -219,13 +308,14 @@ class Climber implements Subsystem {
   private towerInReach(towers: Tower[]): Tower | null {
     const { robot } = this.env;
     const position = robot.position();
+    // A rope is grabbed by the climber itself, so it goes by where the climber is.
+    const mount = add(position, rotate(robot.rotation(), v3(this.settings.x, 0, this.settings.z)));
     return (
-      towers.find(
-        (tower) =>
-          tower.alliance === robot.alliance &&
-          Math.abs(position.x - tower.x) <= GRAB_RANGE_X &&
-          Math.abs(position.z - tower.z) <= GRAB_RANGE_Z,
-      ) ?? null
+      towers.find((tower) => {
+        if (tower.alliance !== robot.alliance) return false;
+        if (tower.rope) return Math.hypot(mount.x - tower.x, mount.z - tower.z) <= ROPE_REACH;
+        return Math.abs(position.x - tower.x) <= GRAB_RANGE_X && Math.abs(position.z - tower.z) <= GRAB_RANGE_Z;
+      }) ?? null
     );
   }
 
@@ -237,14 +327,26 @@ class Climber implements Subsystem {
     return tower.rungs[level - 2] + RUNG_CLEARANCE + this.below(rot);
   }
 
-  /** Level 1 is off the floor; levels 2 and 3 need the bumpers fully above the low and mid rungs. */
+  /** Level 1 is off the floor; levels 2 and 3 need the bumpers fully above the low and mid rungs. On a rope, level 2 is pressing the touchpad. */
   private levelAt(tower: Tower, rest: number): number {
     const { at, rot } = this.pose!;
     const bumperBottom = at.y - this.below(rot);
+    const grip = this.climb?.grip;
+    if (grip && tower.touchpad !== undefined) {
+      const top = add(at, rotate(rot, grip.local)).y;
+      if (tower.touchpad - top <= TOUCHPAD_REACH) return 2;
+      return bumperBottom - (rest - this.env.robot.half.y) > 0.04 ? 1 : 0;
+    }
     if (bumperBottom > tower.rungs[1] + 0.03) return 3;
     if (bumperBottom > tower.rungs[0] + 0.03) return 2;
     return bumperBottom - (rest - this.env.robot.half.y) > 0.04 ? 1 : 0;
   }
+}
+
+/** Whether the drivers' time is up, so the robots carry on only as they were: in the time after the match clock runs out, or once it is over. */
+function coasting(sim: SubsystemContext['sim']): boolean {
+  const match = sim?.match;
+  return !!match && (match.finished || match.phase.extra === true);
 }
 
 /** The robot's rotation at the top of a climb, as one row in the builder. */

@@ -1,4 +1,5 @@
 import type { World } from '@dimforge/rapier3d-compat';
+import type { PieceShape } from '../../games/types';
 import type { DriverInput } from '../../input/types';
 import type { ChassisDef, SubsystemDef } from '../../robots/types';
 import { clamp, v3, type Vec3 } from '../math';
@@ -297,7 +298,7 @@ export function turnedHalfHeight(size: [number, number, number], turn: Turn): nu
 /** A box the renderer draws for a subsystem. The subsystem moves and shows or hides it. */
 export interface PartView {
   /** A box, or an upright drum whose two diameters are the first and last sizes. */
-  shape?: 'box' | 'cylinder' | 'sphere';
+  shape?: 'box' | 'cylinder' | 'sphere' | 'gear';
   /**
    * A box with its corners cut: its outline seen from above, scaled to a box
    * of size 1, so it stretches with the part's size like any box.
@@ -328,6 +329,8 @@ export interface PartView {
   visible: boolean;
   /** A game piece shown held, or a marker: not part of the mechanism, so it does not blink with it in the builder. */
   notMechanism?: boolean;
+  /** A hopper's fuel level, left out in games that draw each held ball instead. */
+  level?: boolean;
 }
 
 export interface SubsystemContext {
@@ -348,11 +351,29 @@ export interface Subsystem {
   /** For mechanisms that lift weight, such as an elevator: how far they raise the robot's centre of mass right now, in metres. */
   comLift?(): number;
   /** For mechanisms that pick pieces up: whether it is asking for a piece of this shape right now, such as from a human player. */
-  wantsPiece?(shape: 'ball' | 'tube'): boolean;
+  wantsPiece?(shape: PieceShape): boolean;
+  /** For gear holders: takes a gear handed to it, as by a human player. False when it cannot. */
+  giveGear?(sim: SimWorld, piece: number): boolean;
+  /** For gear holders: where the slot opens, in the world, and the way it faces. */
+  slot?(): { mouth: Vec3; facing: Vec3 };
+  /** For intakes: one of two or more used in turn, which the switch-intake key swaps between. */
+  readonly switchable?: boolean;
+  /** For intakes: the side of the robot it takes pieces in on, judged from where it is. */
+  readonly intakeSide?: Side;
+  /** For hoppers that grow toward the intake in use: how far out the extension is on this side, 0 to 1. Read from its parts. */
+  outToward?(side: Side): number;
   /** For hoppers: the share, 0 to 1, by which the weight of the fuel in it slows the robot's intakes. */
   intakeDrag?(): number;
   /** Whether a deployable mechanism is currently out. */
   readonly deployed?: boolean;
+  /** For mechanisms that come out: how far out they are right now, from 0 (put away) to 1 (all the way out). Read from its parts, so it holds on a player's copy too. */
+  deployFraction?(): number;
+  /** For hoppers that keep their fuel loose: true. */
+  readonly physical?: boolean;
+  /** For hoppers that keep their fuel loose: the space inside it right now, in the robot's own space. Read from its parts. */
+  container?(): { center: Vec3; size: Vec3 } | null;
+  /** For hoppers that keep their fuel loose: puts a piece the robot has just taken in at the top. */
+  dropIn?(sim: SimWorld, piece: number): void;
   /**
    * For mechanisms the whole robot has to point: the turn rate they want, in
    * radians per second counter-clockwise, or null when they have no say.
@@ -371,7 +392,7 @@ export interface Subsystem {
    * whether it takes a piece of this shape from an intake right now. On a
    * robot with one, its intakes pick up only the pieces it takes.
    */
-  receives?(shape: 'ball' | 'tube', pieces: PieceSet): boolean;
+  receives?(shape: PieceShape, pieces: PieceSet): boolean;
   /** Takes a piece an intake has just caught, at `from` in the robot's own space, with its length along `axis` there (for a coral). */
   receive?(piece: number, from: Vec3, axis: Vec3): void;
   /** For intakes: where pieces come in, in the robot's own space. */
@@ -389,6 +410,8 @@ export interface SubsystemEnv {
   robot: SimRobot;
   /** Shown in the builder: mechanisms show what they do, such as the path a piece takes, even with nothing to do it with. */
   showcase?: boolean;
+  /** The game keeps the fuel in hoppers loose, as real balls that can spill out. */
+  physicalHoppers?: boolean;
 }
 
 export interface SubsystemSpec {

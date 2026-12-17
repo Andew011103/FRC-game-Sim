@@ -1,6 +1,6 @@
 import RAPIER, { type RigidBody, type World } from '@dimforge/rapier3d-compat';
-import type { PieceGroup } from '../games/types';
-import { CORE_GROUPS, MOVING_GROUPS } from './groups';
+import type { PieceGroup, PieceShape } from '../games/types';
+import { CORE_GROUPS, PIECE_GROUPS } from './groups';
 import { quatFromEuler, v3, type Quat, type Vec3 } from './math';
 
 /** heldBy value for a piece that is loose on the field. */
@@ -27,8 +27,8 @@ export class PieceSet {
   /** Each piece's mass in kilograms, which a robot carries when it holds the piece. */
   readonly masses: number[] = [];
   readonly colors: string[] = [];
-  /** Each piece's shape, and a tube's length (0 for a ball). */
-  readonly shapes: ('ball' | 'tube')[] = [];
+  /** Each piece's shape, and a tube's length or a gear's thickness (0 for a ball). */
+  readonly shapes: PieceShape[] = [];
   readonly lengths: number[] = [];
   /** Index of the robot holding each piece, -1 when loose, -2 when in reserve. */
   readonly heldBy: number[] = [];
@@ -45,6 +45,8 @@ export class PieceSet {
   readonly cur: Float32Array;
   /** Pieces fixed where they were set out, such as algae wedged in a reef, until a robot reaches them. */
   readonly fixed = new Set<number>();
+  /** Pieces hung where a robot put them, such as a gear on a peg: held still there, whatever touches them, until taken or let go. */
+  readonly pinned = new Set<number>();
   /** Rotations before and after the latest step, four numbers (x, y, z, w) per piece. */
   readonly prevRot: Float32Array;
   readonly curRot: Float32Array;
@@ -108,8 +110,26 @@ export class PieceSet {
 
   /** Lets a piece fixed where it was set out move freely, as when a robot knocks it. */
   free(i: number): void {
-    if (!this.fixed.delete(i)) return;
-    this.bodies[i].setBodyType(RAPIER.RigidBodyType.Dynamic, true);
+    if (!this.fixed.delete(i) && !this.pinned.delete(i)) return;
+    const body = this.bodies[i];
+    for (let c = 0; c < body.numColliders(); c++) body.collider(c).setSensor(false);
+    body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
+  }
+
+  /** Hangs a piece still at a position, turned as given, as a gear a robot has put on a peg. */
+  pin(i: number, position: Vec3, rotation: Quat): void {
+    this.release(i, position, v3(), rotation);
+    this.pinned.add(i);
+    this.bodies[i].setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, true);
+  }
+
+  /** Slides a pinned piece to a new position by the next step, as a gear lifted up the airship. */
+  moveTo(i: number, position: Vec3): void {
+    if (!this.pinned.has(i)) return;
+    const body = this.bodies[i];
+    // On its way up it passes through whatever is in the way rather than shoving it.
+    for (let c = 0; c < body.numColliders(); c++) body.collider(c).setSensor(true);
+    body.setNextKinematicTranslation(position);
   }
 
   /** Takes a loose piece off the field and into a robot. */
@@ -185,7 +205,7 @@ export class PieceSet {
             .setMass(group.mass / TUBE_SIDES)
             .setRestitution(bounce)
             .setFriction(0.5)
-            .setCollisionGroups(MOVING_GROUPS),
+            .setCollisionGroups(PIECE_GROUPS),
           body,
         );
       }
@@ -200,13 +220,23 @@ export class PieceSet {
           .setCollisionGroups(CORE_GROUPS),
         body,
       );
+    } else if (group.shape === 'gear') {
+      // A flat disc about its own y axis, a little inside the tips of its teeth.
+      world.createCollider(
+        RAPIER.ColliderDesc.cylinder((group.length ?? group.radius * 0.36) / 2, group.radius * 0.94)
+          .setMass(group.mass)
+          .setRestitution(bounce)
+          .setFriction(0.45)
+          .setCollisionGroups(PIECE_GROUPS),
+        body,
+      );
     } else {
       world.createCollider(
         RAPIER.ColliderDesc.ball(group.radius)
           .setMass(group.mass)
           .setRestitution(bounce)
           .setFriction(0.5)
-          .setCollisionGroups(MOVING_GROUPS),
+          .setCollisionGroups(PIECE_GROUPS),
         body,
       );
     }
@@ -215,7 +245,7 @@ export class PieceSet {
     this.radii.push(group.radius);
     this.masses.push(group.mass);
     this.shapes.push(group.shape);
-    this.lengths.push(group.shape === 'tube' ? (group.length ?? group.radius * 4) : 0);
+    this.lengths.push(group.shape === 'tube' ? (group.length ?? group.radius * 4) : group.shape === 'gear' ? (group.length ?? group.radius * 0.36) : 0);
     this.colors.push(group.color);
     this.heldBy.push(state);
     this.lastRobot.push(-1);

@@ -2,6 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import type { SubsystemDef } from '../../robots/types';
 import { blockerSpec } from './blocker';
 import { climberSpec } from './climber';
+import { gearSpec } from './gear';
 import { hopperSpec } from './hopper';
 import { intakeSpec } from './intake';
 import { ledSpec } from './led';
@@ -21,6 +22,7 @@ export const SUBSYSTEM_SPECS: Record<string, SubsystemSpec> = {
   [structureSpec.type]: structureSpec,
   [ledSpec.type]: ledSpec,
   [manipulatorSpec.type]: manipulatorSpec,
+  [gearSpec.type]: gearSpec,
 };
 
 /**

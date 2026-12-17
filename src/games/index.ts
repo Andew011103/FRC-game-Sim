@@ -1,10 +1,11 @@
 import { rebuilt2026 } from './rebuilt-2026';
 import { reefscape2025 } from './reefscape-2025';
 import { sandbox } from './sandbox';
+import { steamworks2017 } from './steamworks-2017';
 import type { GameDefinition } from './types';
 
 /** Every field the player can choose. Add new seasons here. */
-export const GAMES: GameDefinition[] = [rebuilt2026, reefscape2025, sandbox];
+export const GAMES: GameDefinition[] = [rebuilt2026, reefscape2025, steamworks2017, sandbox];
 
 export function findGame(id: string): GameDefinition {
   return GAMES.find((game) => game.id === id) ?? GAMES[0];

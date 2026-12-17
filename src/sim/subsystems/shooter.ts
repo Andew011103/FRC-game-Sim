@@ -60,8 +60,11 @@ interface ShooterSettings extends Shape {
    * Bursts, as from a spinning indexer that pieces drop into: now and then,
    * at random, each lane fires at `burstRate` instead of `rate` for about
    * `burstLength` seconds. `burstFrequency` is how many bursts start a second, on average.
+   * With `burstSteady`, they come on a steady beat instead, one every 1 / `burstFrequency`
+   * seconds while it fires, each exactly `burstLength` long.
    */
   burst: boolean;
+  burstSteady: boolean;
   /**
    * Fire rate that changes with how full the robot is, as when a full hopper
    * pushes fuel into the shooter harder: `fullRateMultiplier` times the usual
@@ -78,11 +81,22 @@ interface ShooterSettings extends Shape {
 /**
  * How many pieces a second each lane of a shooter fires on average over a
  * long run, bursts included. Bursts never overlap, so the share of time
- * spent in one is the burst length over the time from one burst to the next.
+ * spent in one is the burst length over the time from one burst to the next:
+ * at random, the wait for the next comes after a burst; on a steady beat, the
+ * burst is part of it.
  */
-export function averageRate(settings: { rate: number; burst?: boolean; burstRate?: number; burstFrequency?: number; burstLength?: number }): number {
+export function averageRate(settings: {
+  rate: number;
+  burst?: boolean;
+  burstSteady?: boolean;
+  burstRate?: number;
+  burstFrequency?: number;
+  burstLength?: number;
+}): number {
   if (!settings.burst || !settings.burstFrequency || !settings.burstLength) return settings.rate;
-  const share = settings.burstLength / (settings.burstLength + 1 / settings.burstFrequency);
+  const share = settings.burstSteady
+    ? Math.min(1, settings.burstLength * settings.burstFrequency)
+    : settings.burstLength / (settings.burstLength + 1 / settings.burstFrequency);
   return settings.rate * (1 - share) + (settings.burstRate ?? settings.rate) * share;
 }
 
@@ -215,12 +229,21 @@ class Shooter implements Subsystem {
   private drift: Vec3 = v3(0, 0, 0);
   /** A turreted dumper's swing each way, in radians; null for a fixed shooter or a full turret. */
   private readonly swing: number | null;
+  /**
+   * For a turret that turns further than once round, but not without end: how far it can wind
+   * either way from where it rests, and how far it is wound now. Past its limit it has to turn
+   * back the long way round to reach the target.
+   */
+  private readonly windLimit: number | null;
+  private wound = 0;
   /** Whether a turreted dumper is swung as far as it goes and still not on target. */
   private atLimit = false;
   /** Whether it was lined up with its target on its last step. Other fixed shooters follow the leading one's. */
   private linedUp = false;
   /** Seconds left in the burst it is firing, or 0 between bursts. */
   private burstLeft = 0;
+  /** On a steady beat: seconds until the next burst starts. */
+  private burstWait = 0;
 
   /** Whether it is firing a burst right now. */
   get bursting(): boolean {
@@ -251,6 +274,7 @@ class Shooter implements Subsystem {
     this.parts = [shapePart(settings, robot)];
     this.cooldowns = new Array<number>(settings.lanes).fill(0);
     this.swing = settings.turret && settings.turretRange < 360 ? (settings.turretRange / 2) * DEG : null;
+    this.windLimit = settings.turret && settings.turretRange > 360 ? (settings.turretRange / 2) * DEG : null;
   }
 
   /**
@@ -348,7 +372,19 @@ class Shooter implements Subsystem {
       // A good turret also allows for how far the robot will have turned by the next step.
       const heading = robot.heading() + (s.turret ? share * robot.body.angvel().y * dt : 0);
       error = wrapAngle(aim.bearing - heading - this.yaw);
-      if (s.turret) {
+      if (s.turret && this.windLimit !== null) {
+        // Of the ways round to the target, the nearest that does not wind it past its limit.
+        const want = wrapAngle(aim.bearing - heading - this.restYaw);
+        const limit = this.windLimit;
+        const goal = [want - 2 * Math.PI, want, want + 2 * Math.PI]
+          .filter((angle) => Math.abs(angle) <= limit)
+          .reduce((best, angle) => (Math.abs(angle - this.wound) < Math.abs(best - this.wound) ? angle : best), want);
+        const maxStep = s.turretSpeed * DEG * dt;
+        this.wound += clamp(goal - this.wound, -maxStep, maxStep);
+        this.yaw = wrapAngle(this.restYaw + this.wound);
+        // While it turns back round, it is that far off the target.
+        error = goal - this.wound;
+      } else if (s.turret) {
         const maxStep = s.turretSpeed * DEG * dt;
         let turn = clamp(error, -maxStep, maxStep);
         if (this.swing !== null) {
@@ -369,16 +405,20 @@ class Shooter implements Subsystem {
     // driver has taken over the aiming). A robot that
     // cannot keep up with a moving aim fires anyway, as far behind as it normally trails.
     const trailing = (1.5 * (1 - share) * Math.abs(this.sweep)) / TURN_GAIN;
-    // Bursts come and go at random while it fires; between them, it fires at its usual rate.
+    // Bursts come and go while it fires, at random or on a steady beat; between them, it fires at its usual rate.
     if (s.burst && this.firing) {
+      if (s.burstSteady) this.burstWait -= dt;
       if (this.burstLeft > 0) this.burstLeft = Math.max(0, this.burstLeft - dt);
-      else if (sim.random() < s.burstFrequency * dt) {
-        this.burstLeft = s.burstLength * (0.5 + sim.random());
+      else if (s.burstSteady ? this.burstWait <= 0 : sim.random() < s.burstFrequency * dt) {
+        this.burstLeft = s.burstSteady ? s.burstLength : s.burstLength * (0.5 + sim.random());
+        this.burstWait += 1 / s.burstFrequency;
         // A faster burst starts at once, not after the wait left from the usual rate.
         for (let lane = 0; lane < s.lanes; lane++) this.cooldowns[lane] = Math.min(this.cooldowns[lane], 1 / s.burstRate);
       }
     } else {
       this.burstLeft = 0;
+      // On a steady beat, the first burst comes one gap after it starts firing.
+      this.burstWait = Math.max(0, 1 / s.burstFrequency - s.burstLength);
     }
     // Some robots are set to fire at a different rate while they drive themselves.
     const usual = this.burstLeft > 0 ? s.burstRate : s.slowInAuto && sim.match?.phase.id === 'auto' ? s.autoRate : s.rate;
@@ -415,7 +455,7 @@ class Shooter implements Subsystem {
     const wobble = () => (sim.random() - 0.5) * 2 * s.spread * DEG;
     for (let lane = 0; lane < s.lanes; lane++) {
       if (this.cooldowns[lane] > 0) continue;
-      const piece = robot.takePiece();
+      const piece = robot.takePiece(sim);
       if (piece === undefined) break;
       const shotYaw = this.yaw + wobble();
       const shotPitch = pitch + wobble();
@@ -466,12 +506,14 @@ class Shooter implements Subsystem {
     this.cooldowns.fill(0);
     this.firing = false;
     this.yaw = this.restYaw;
+    this.wound = 0;
     this.lastBearing = null;
     this.sweep = 0;
     this.drift = v3(0, 0, 0);
     this.atLimit = false;
     this.linedUp = false;
     this.burstLeft = 0;
+    this.burstWait = 0;
     this.parts[0].yaw = 0;
   }
 }
@@ -501,11 +543,12 @@ export const shooterSpec: SubsystemSpec = {
       { key: 'turretSpeed', label: 'Turret turn speed', kind: 'number', default: 360, min: 30, max: 1080, step: 10, unit: '°/s', showIf: 'turret' },
       {
         key: 'turretRange',
-        label: 'Turret range in all, half each way (360° turns all the way; under 60° is a turreted dumper; past its range, the robot turns)',
+        label:
+          'Turret range in all, half each way (360° turns round and round; over 360°, it winds that far and then has to turn back the long way; under 60° is a turreted dumper; under 360°, past its range, the robot turns)',
         kind: 'number',
         default: 360,
         min: 10,
-        max: 360,
+        max: 720,
         step: 1,
         unit: '°',
         showIf: 'turret',
@@ -561,19 +604,26 @@ export const shooterSpec: SubsystemSpec = {
         showIf: 'burst',
       },
       {
+        key: 'burstSteady',
+        label: 'Bursts on a steady beat (each exactly its length), not at random',
+        kind: 'boolean',
+        default: false,
+        showIf: 'burst',
+      },
+      {
         key: 'burstFrequency',
-        label: 'Bursts, on average',
+        label: 'Bursts, on average (on a steady beat, exactly)',
         kind: 'number',
         default: 0.5,
         min: 0.05,
         max: 5,
-        step: 0.05,
+        step: 0.01,
         unit: 'per s',
         showIf: 'burst',
       },
       {
         key: 'burstLength',
-        label: 'Burst length, on average (each is half to one and a half times this)',
+        label: 'Burst length, on average (at random, each is half to one and a half times this)',
         kind: 'number',
         default: 0.5,
         min: 0.1,

@@ -1,4 +1,5 @@
 import type { Alliance } from '../games/types';
+import { Scoreboard2017 } from './Scoreboard2017';
 import { useGame, type AllianceView, type MatchView } from './store';
 
 function clock(seconds: number): string {
@@ -50,6 +51,7 @@ function Side({ alliance, view }: { alliance: Alliance; view: AllianceView }) {
           <PileIcon />
           <span>
             {view.progress.value} / {view.progress.goal}
+            {view.progress.unit ? ` ${view.progress.unit}` : ''}
           </span>
         </div>
       )}
@@ -84,6 +86,8 @@ function stageText(match: MatchView): string {
 export function Scoreboard() {
   const match = useGame((state) => state.match);
   if (!match) return null;
+  // STEAMWORKS has its own bar, after the 2017 display.
+  if (match.red.steamworks && match.blue.steamworks) return <Scoreboard2017 match={match} red={match.red.steamworks} blue={match.blue.steamworks} />;
 
   // Like the real display, the clock counts down each period: auto, then the whole of teleop.
   const time = match.phaseId === 'auto' ? match.phaseRemaining : match.remaining;

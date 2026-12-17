@@ -40,6 +40,23 @@ describe('frames with cut corners', () => {
     expect((0.35 + 0.35 - 0.25 - (w.x + w.z)) / Math.SQRT2).toBeGreaterThanOrEqual(0.07 - 1e-6);
   });
 
+  it('cuts corners at the angle asked for, further along the sides than across the front, keeping the wheels inside', () => {
+    const slope = Math.tan(Math.PI / 3);
+    const def = shaped({ cornerFL: 0.1, cornerAngle: 60 });
+    const frame = frameOutline(def.chassis);
+    const has = (x: number, z: number) => frame.some((p) => Math.abs(p.x - x) < 1e-9 && Math.abs(p.z - z) < 1e-9);
+    // 0.1 across the front, and 0.1 × tan 60° back along the side.
+    expect(has(0.35, -0.25)).toBe(true);
+    expect(has(0.35 - 0.1 * slope, -0.35)).toBe(true);
+    // Kept within limits.
+    expect(shaped({ cornerFL: 0.1, cornerAngle: 90 }).chassis.cornerAngle).toBe(75);
+    const cut = 0.15;
+    const steep = shaped({ cornerFL: cut, cornerFR: cut, cornerBL: cut, cornerBR: cut, cornerAngle: 60 });
+    const w = { x: steep.drivetrain.wheelBase / 2, z: steep.drivetrain.trackWidth / 2 };
+    // Inside the cut through (0.35, 0.35 - cut) and (0.35 - cut × slope, 0.35), by at least the usual inset.
+    expect((0.35 - w.x + slope * (0.35 - cut - w.z)) / Math.hypot(1, slope)).toBeGreaterThanOrEqual(0.07 - 1e-6);
+  });
+
   it('drives, and a ball can sit where a square corner would have been', () => {
     const corner = (cut: number) => {
       const def = shaped({ cornerFL: cut, cornerFR: cut, cornerBL: cut, cornerBR: cut, bumperThickness: 0, groundClearance: 0.03 });

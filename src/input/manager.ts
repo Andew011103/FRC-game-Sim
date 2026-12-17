@@ -89,6 +89,7 @@ export class InputManager {
       outtake: held('outtake'),
       shoot: switched('shoot', toggleShoot, anyHeld(controls.shoot ?? ['shoot'])),
       deploy: held('deploy'),
+      switchIntake: held('switchIntake'),
       block: held('block'),
       climbUp: climb && !this.climbDown,
       climbDown: climb && this.climbDown,

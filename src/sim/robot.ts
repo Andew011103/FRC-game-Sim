@@ -3,6 +3,7 @@ import RAPIER, { type RigidBody, type World } from '@dimforge/rapier3d-compat';
 import type { Alliance, Spawn } from '../games/types';
 import type { DriverInput } from '../input/types';
 import { bumpersOf, outlineOf } from '../robots/chassis';
+import { bumperPieces, hasBumperGaps, roundBumperCorners } from '../robots/bumpers';
 import type { DrivetrainDef, RobotDefinition } from '../robots/types';
 import { NO_BOOST, boostsOf, cleanPowerUp, freshPowerState, type Boosts, type PowerState, type PowerUp } from '../pass/powerups';
 import { swerveCommands } from './drivetrain/swerve';
@@ -41,6 +42,11 @@ export class SimRobot {
   readonly fullHeight: number;
   /** Indices of the game pieces currently inside the robot. */
   readonly held: number[] = [];
+  /**
+   * Hoppers whose fuel stays loose inside them, tumbling and spilling out when
+   * overfull, rather than being taken off the field. Their fuel is what lies inside them.
+   */
+  readonly physicalHoppers: Subsystem[];
   fieldCentric = true;
   /** Whether a fixed shooter may turn the robot toward its target while shooting. */
   autoAim = true;
@@ -62,6 +68,9 @@ export class SimRobot {
   /** Set when this robot's driver presses the human player's drop key, until the game's rules take it. */
   humanDropAsked = false;
   private humanDropHeld = false;
+  /** Of the intakes used in turn, the one in use, by its place among them: the first listed to start with. */
+  private intakeTurn = 0;
+  private switchHeld = false;
   /** Where that power-up stands: on, recharging, and uses left this match. */
   power: PowerState;
   /** Each stat's multiplier right now: all 1 unless a power-up is on. */
@@ -84,6 +93,8 @@ export class SimRobot {
     readonly index: number,
     /** Shown in the builder, where its mechanisms show what they do. */
     showcase = false,
+    /** The game keeps the fuel in hoppers loose, as real balls. */
+    physicalHoppers = false,
   ) {
     const { chassis } = def;
     this.alliance = spawn.alliance;
@@ -151,22 +162,25 @@ export class SimRobot {
         .setFriction(0.25)
         .setRestitution(0.05)
         .setCollisionGroups(this.movingGroups);
+    const surface = (desc: RAPIER.ColliderDesc) => desc.setDensity(0).setFriction(0.25).setRestitution(0.05).setCollisionGroups(this.movingGroups);
+    // A bumper with gaps is a solid for each piece between them; one with rounded corners is solid from its outline.
+    const gapped = hasBumperGaps(chassis);
+    const pieces = gapped ? bumperPieces(chassis) : [];
+    const outlined = !gapped && (shaped || roundBumperCorners(chassis));
     if (shaped) {
-      world.createCollider(prism(frameOutline(chassis), -hy, hy).setDensity(0).setFriction(0.25).setRestitution(0.05).setCollisionGroups(this.movingGroups), this.body);
-      world.createCollider(
-        prism(bumperOutline(chassis), -hy, -hy + bumpers.height).setDensity(0).setFriction(0.25).setRestitution(0.05).setCollisionGroups(this.movingGroups),
-        this.body,
-      );
+      world.createCollider(surface(prism(frameOutline(chassis), -hy, hy)), this.body);
     } else if (round) {
       world.createCollider(disc(chassis.length / 2, hy), this.body);
-      if (hx > chassis.length / 2) {
+      if (!gapped && hx > chassis.length / 2) {
         world.createCollider(disc(hx, bumpers.height / 2).setTranslation(0, -hy + bumpers.height / 2, 0), this.body);
       }
     } else {
       world.createCollider(solid(chassis.length / 2, hy, chassis.width / 2), this.body);
     }
+    for (const piece of pieces) world.createCollider(surface(prism(piece, -hy, -hy + bumpers.height)), this.body);
+    if (outlined) world.createCollider(surface(prism(bumperOutline(chassis), -hy, -hy + bumpers.height)), this.body);
     // The bumpers are a band around the bottom of the frame, and can differ on each side.
-    if (!round && !shaped && (hx > chassis.length / 2 || hz > chassis.width / 2)) {
+    if (!round && !shaped && !gapped && !outlined && (hx > chassis.length / 2 || hz > chassis.width / 2)) {
       world.createCollider(
         solid(hx, bumpers.height / 2, hz).setTranslation(
           (outline.front - outline.back) / 2,
@@ -197,14 +211,24 @@ export class SimRobot {
     // objects can touch. Without it a ball can wedge under a bare frame edge
     // and jack the robot off its wheels.
     const skirtHeight = Math.max(0, chassis.groundClearance - SKIRT_GAP);
-    if (skirtHeight > 0.005) {
+    const skirt = (desc: RAPIER.ColliderDesc) => desc.setDensity(0).setFriction(0.1).setCollisionGroups(LOOSE_ONLY_GROUPS);
+    if (skirtHeight > 0.005 && gapped) {
+      // Under the frame, and under each piece of bumper, leaving the gaps open down to the frame.
+      const frameSkirt = shaped
+        ? prism(frameOutline(chassis), -skirtHeight / 2, skirtHeight / 2)
+        : round
+          ? RAPIER.ColliderDesc.cylinder(skirtHeight / 2, chassis.length / 2)
+          : RAPIER.ColliderDesc.cuboid(chassis.length / 2, skirtHeight / 2, chassis.width / 2);
+      world.createCollider(skirt(frameSkirt.setTranslation(0, -hy - skirtHeight / 2, 0)), this.body);
+      for (const piece of pieces) world.createCollider(skirt(prism(piece, -hy - skirtHeight, -hy)), this.body);
+    } else if (skirtHeight > 0.005) {
       world.createCollider(
-        (shaped
+        (shaped || outlined
           ? prism(bumperOutline(chassis), -skirtHeight / 2, skirtHeight / 2)
           : round
             ? RAPIER.ColliderDesc.cylinder(skirtHeight / 2, hx)
             : RAPIER.ColliderDesc.cuboid(hx, skirtHeight / 2, hz))
-          .setTranslation(shaped ? 0 : (outline.front - outline.back) / 2, -hy - skirtHeight / 2, shaped ? 0 : (outline.right - outline.left) / 2)
+          .setTranslation(shaped || outlined ? 0 : (outline.front - outline.back) / 2, -hy - skirtHeight / 2, shaped || outlined ? 0 : (outline.right - outline.left) / 2)
           .setDensity(0)
           .setFriction(0.1)
           .setCollisionGroups(LOOSE_ONLY_GROUPS),
@@ -214,7 +238,8 @@ export class SimRobot {
 
     this.prevPos = start.pos;
     this.prevRot = start.rot;
-    this.subsystems = createSubsystems(def.subsystems, { world, robot: this, showcase });
+    this.subsystems = createSubsystems(def.subsystems, { world, robot: this, showcase, physicalHoppers });
+    this.physicalHoppers = this.subsystems.filter((subsystem) => subsystem.physical === true);
     // A part turned any way reaches up as far as half its diagonal.
     const partTop = (part: PartView) =>
       part.position.y + this.rig.rideHeight + (part.yaw || part.pitch || part.roll ? Math.hypot(...part.size) / 2 : part.size[1] / 2);
@@ -228,12 +253,16 @@ export class SimRobot {
   step(sim: SimWorld, input: DriverInput): void {
     this.prevPos = this.position();
     this.prevRot = this.rotation();
+    this.collectHeld(sim);
     this.carry(sim);
 
     this.stepPower(input);
     // A press asks the alliance's human player to drop their chute; the game's rules answer it.
     if (input.humanDrop && !this.humanDropHeld && sim.humanDrops) this.humanDropAsked = true;
     this.humanDropHeld = input.humanDrop;
+    // A press swaps to the next of the intakes used in turn.
+    if (input.switchIntake && !this.switchHeld) this.intakeTurn = (this.intakeTurn + 1) % Math.max(1, this.switchableIntakes().length);
+    this.switchHeld = input.switchIntake;
     const rot = this.rotation();
     const drivetrain = this.drivetrain();
     const drive = this.alignedInput(sim, this.aimedInput(sim, input));
@@ -399,12 +428,15 @@ export class SimRobot {
           };
   }
 
-  /** Puts the robot back on its starting spot, upright and stopped. Held pieces stay held. */
-  reset(): void {
+  /** Puts the robot back on its starting spot, upright and stopped. Held pieces stay held: loose fuel in its hoppers goes with it. */
+  reset(sim?: SimWorld): void {
+    const carried = sim ? this.held.map((piece) => ({ piece, local: this.toLocal(sim.pieces.position(piece)) })) : [];
     this.power = freshPowerState(this.powerUp);
     this.powerHeld = false;
     this.setBoost(NO_BOOST);
     for (const subsystem of this.subsystems) subsystem.reset();
+    this.intakeTurn = 0;
+    this.switchHeld = false;
     const start = this.startPose();
     this.body.setTranslation(start.pos, true);
     this.body.setRotation(start.rot, true);
@@ -412,6 +444,19 @@ export class SimRobot {
     this.body.setAngvel(v3(), true);
     this.prevPos = start.pos;
     this.prevRot = start.rot;
+    if (sim && this.physicalHoppers.length > 0) {
+      for (const { piece, local } of carried) sim.pieces.release(piece, add(start.pos, rotate(start.rot, local)), v3());
+    }
+  }
+
+  /** The intakes used in turn, in the order the robot lists them. */
+  private switchableIntakes(): Subsystem[] {
+    return this.subsystems.filter((subsystem) => subsystem.switchable === true);
+  }
+
+  /** Of the intakes used in turn, the one in use right now; null on a robot without any. */
+  intakeInUse(): Subsystem | null {
+    return this.switchableIntakes()[this.intakeTurn] ?? null;
   }
 
   /** The highest tower level any of this robot's climbers has reached (0 when on the floor). */
@@ -440,7 +485,8 @@ export class SimRobot {
     this.massFor = this.held.length;
     this.liftFor = lift;
     const { mass, com, inertia } = this.emptyMass;
-    const load = this.held.reduce((total, piece) => total + (sim.pieces.masses[piece] ?? 0), 0);
+    // Loose fuel in a hopper weighs on it by itself.
+    const load = this.physicalHoppers.length > 0 ? 0 : this.held.reduce((total, piece) => total + (sim.pieces.masses[piece] ?? 0), 0);
     // The fuel is spread through the robot much as its own weight is, so it adds inertia in the same proportion.
     const grow = (mass + load) / mass;
     this.body.setAdditionalMassProperties(mass + load, v3(com.x, com.y + lift, com.z), scale(inertia, grow), { x: 0, y: 0, z: 0, w: 1 }, true);
@@ -468,14 +514,56 @@ export class SimRobot {
   /** Takes a loose piece into the robot. Returns false when it is full. */
   store(sim: SimWorld, piece: number): boolean {
     if (this.held.length >= this.capacity()) return false;
-    sim.pieces.hold(piece, this.index);
+    const hopper = this.physicalHoppers[0];
+    if (hopper?.dropIn && sim.pieces.shapes[piece] === 'ball') {
+      // Fed up into the hopper, where it drops in on top of what is already there.
+      hopper.dropIn(sim, piece);
+    } else {
+      sim.pieces.hold(piece, this.index);
+    }
     this.held.push(piece);
     return true;
   }
 
-  /** Removes one held piece so a subsystem can release it. */
-  takePiece(): number | undefined {
-    return this.held.pop();
+  /** Removes one held piece so a subsystem can release it: from a hopper of loose fuel, the one lowest down, which the feeder reaches first. */
+  takePiece(sim?: SimWorld): number | undefined {
+    if (this.physicalHoppers.length === 0 || !sim) return this.held.pop();
+    let lowest = -1;
+    for (let n = 0; n < this.held.length; n++) {
+      if (lowest < 0 || sim.pieces.cur[this.held[n] * 3 + 1] < sim.pieces.cur[this.held[lowest] * 3 + 1]) lowest = n;
+    }
+    return lowest < 0 ? undefined : this.held.splice(lowest, 1)[0];
+  }
+
+  /**
+   * For hoppers of loose fuel: the fuel inside the robot is whatever lies in
+   * its hoppers right now, so fuel that spills out is no longer held and fuel
+   * that falls in is. Fuel still flying from a shot does not count.
+   */
+  collectHeld(sim: SimWorld): void {
+    if (this.physicalHoppers.length === 0) return;
+    const { pieces } = sim;
+    const boxes = this.physicalHoppers.map((hopper) => hopper.container?.()).filter((box) => box !== undefined && box !== null);
+    this.held.length = 0;
+    const position = this.position();
+    const unturn = conjugate(this.rotation());
+    const reach = 1.5;
+    for (let i = 0; i < pieces.count; i++) {
+      if (pieces.heldBy[i] !== -1 || pieces.launchedBy[i] >= 0 || pieces.shapes[i] !== 'ball') continue;
+      const k = i * 3;
+      if (Math.abs(pieces.cur[k] - position.x) > reach || Math.abs(pieces.cur[k + 2] - position.z) > reach) continue;
+      const local = rotate(unturn, v3(pieces.cur[k] - position.x, pieces.cur[k + 1] - position.y, pieces.cur[k + 2] - position.z));
+      const radius = pieces.radii[i];
+      const inside = boxes.some(
+        ({ center, size }) =>
+          Math.abs(local.x - center.x) <= size.x / 2 &&
+          Math.abs(local.z - center.z) <= size.z / 2 &&
+          local.y >= center.y - size.y / 2 &&
+          // A heap a little over the rim still counts, until it rolls off.
+          local.y <= center.y + size.y / 2 + radius,
+      );
+      if (inside) this.held.push(i);
+    }
   }
 
   position(): Vec3 {

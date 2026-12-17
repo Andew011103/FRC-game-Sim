@@ -1,4 +1,5 @@
 import { ALGAE, BARGE, BRANCH_TIPS, CORAL, POST_REACH, REEF, branchRuns, netArea } from '../../games/reefscape-2025/field';
+import type { PieceShape } from '../../games/types';
 import { outlineOf } from '../../robots/chassis';
 import type { SubsystemDef } from '../../robots/types';
 import RAPIER, { type Collider } from '@dimforge/rapier3d-compat';
@@ -833,7 +834,7 @@ class Manipulator implements Subsystem {
   }
 
   /** An intake passes it coral, one at a time, even while the end effector is full: the coral waits below the elevator. Algae it only ever grabs itself. */
-  receives(shape: 'ball' | 'tube', pieces: PieceSet): boolean {
+  receives(shape: PieceShape, pieces: PieceSet): boolean {
     return shape === 'tube' && this.settings.coral && this.held(pieces).coral === undefined;
   }
 
@@ -843,7 +844,7 @@ class Manipulator implements Subsystem {
     this.place();
   }
 
-  wantsPiece(shape: 'ball' | 'tube'): boolean {
+  wantsPiece(shape: PieceShape): boolean {
     if (!this.intakeHeld) return false;
     const held = this.held();
     if (shape === 'ball') return this.settings.algae && held.algae === undefined && this.hasRoom(held);

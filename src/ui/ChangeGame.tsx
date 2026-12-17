@@ -107,8 +107,38 @@ function GameCardBody({ game }: { game: CardGame }) {
   );
 }
 
-/** A simple flat drawing of a game piece: a plain ball, a tube lying aslant with its open end showing, or a plain football lying aslant. */
+/** A ten-toothed gear seen face on, with a hole in the middle, as an SVG path centred in a 100 by 100 box. */
+const GEAR_PATH = (() => {
+  const teeth = 10;
+  const outer = 44;
+  const root = 35;
+  const points: string[] = [];
+  for (let k = 0; k < teeth; k++) {
+    const a = (k / teeth) * Math.PI * 2;
+    const step = (Math.PI * 2) / teeth;
+    // Each tooth: up its leading flank, across its top, and down to the root before the next.
+    for (const [angle, radius] of [
+      [a - step * 0.3, root],
+      [a - step * 0.17, outer],
+      [a + step * 0.17, outer],
+      [a + step * 0.3, root],
+    ] as const) {
+      points.push(`${(50 + Math.cos(angle) * radius).toFixed(1)} ${(50 + Math.sin(angle) * radius).toFixed(1)}`);
+    }
+  }
+  const hole = 9;
+  return `M${points.join(' L')} Z M${50 + hole} 50 A${hole} ${hole} 0 1 0 ${50 - hole} 50 A${hole} ${hole} 0 1 0 ${50 + hole} 50 Z`;
+})();
+
+/** A simple flat drawing of a game piece: a plain ball, a tube lying aslant with its open end showing, a plain football lying aslant, or a gear. */
 function PieceDrawing({ piece }: { piece: PieceCard }) {
+  if (piece.shape === 'gear') {
+    return (
+      <svg className="game-piece-drawing" viewBox="0 0 100 100" role="img" aria-label={piece.name}>
+        <path d={GEAR_PATH} fill={piece.color} fillRule="evenodd" />
+      </svg>
+    );
+  }
   if (piece.shape === 'football') {
     return (
       <svg className="game-piece-drawing" viewBox="0 0 100 100" role="img" aria-label={piece.name}>

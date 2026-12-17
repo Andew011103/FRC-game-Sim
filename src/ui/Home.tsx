@@ -2,6 +2,7 @@ import { accountsAvailable } from '../account/account';
 import { useState } from 'react';
 import { findGame } from '../games';
 import { revealSeen } from './biocore';
+import { MovedNotice } from './MovedNotice';
 import { useGame, type Screen } from './store';
 
 /** What each button on the first screen leads to. Null means it is not built yet. */
@@ -62,6 +63,7 @@ export function Home() {
           </button>
         ))}
       </div>
+      <MovedNotice />
     </div>
   );
 }

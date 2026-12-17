@@ -24,6 +24,25 @@ export interface BoxElement {
   pipe?: boolean;
   /** Netting: drawn see-through with a diamond grid, tinted the element's color. */
   net?: boolean;
+  /**
+   * A shape other than a box, standing upright and centred on `position` like a box:
+   * - prism: a solid whose outline seen from above is `outline` (points as [x, z], about the
+   *   element's centre, going round, convex), as tall as size[1]; size[0] and size[2] are
+   *   its outline's extent, for the start-position map and wall contact. `taper` scales its top
+   *   outline (1 keeps its walls upright, more leans them out). `hollow` keeps only its
+   *   side walls, that thick, such as a tray's slanted sides.
+   * - cylinder: an upright drum size[0] across and size[1] tall. `taper` scales its top;
+   *   `hollow` makes it an open tube with walls that thick.
+   */
+  shape?:
+    | { kind: 'prism'; outline: [number, number][]; taper?: number; hollow?: number }
+    | { kind: 'cylinder'; taper?: number; hollow?: number };
+  /** What its surface looks like: painted (the default), brushed metal, clear polycarbonate, or diamond plate. */
+  finish?: 'paint' | 'metal' | 'clear' | 'diamond';
+  /** Felt but not drawn, such as a field's plain perimeter where the game draws its own walls. */
+  hidden?: boolean;
+  /** Only robots touch it: game pieces pass through. */
+  robotsOnly?: boolean;
 }
 
 /** A loose object that robots can push around but not pick up. */
@@ -31,13 +50,19 @@ export interface PropElement extends BoxElement {
   mass: number;
 }
 
+/** The shapes a game piece can have. */
+export type PieceShape = 'ball' | 'tube' | 'gear';
+
 /** A set of identical game pieces that robots can collect and score. */
 export interface PieceGroup {
-  /** A ball, or a tube: a length of rigid pipe, open at both ends, lying along its own x axis. */
-  shape: 'ball' | 'tube';
-  /** A ball's radius, or a tube's outside radius. */
+  /**
+   * A ball; a tube: a length of rigid pipe, open at both ends, lying along its
+   * own x axis; or a gear: a flat toothed disc, its axle along its own y axis.
+   */
+  shape: PieceShape;
+  /** A ball's radius, a tube's outside radius, or a gear's radius to the tips of its teeth. */
   radius: number;
-  /** A tube's length. */
+  /** A tube's length, or a gear's thickness. */
   length?: number;
   mass: number;
   color: string;
@@ -80,6 +105,23 @@ export interface Tower {
   x: number;
   z: number;
   rungs: [number, number, number];
+  /** A rope hanging at x, z: a robot grabbing it is pulled under it as it climbs, its climber to the rope. */
+  rope?: boolean;
+  /** For a rope: how high the underside of the touchpad above it is. A climb ends with the top of the climber against it. */
+  touchpad?: number;
+}
+
+/**
+ * A peg a robot hangs a gear on: where its tip is, how high, and the
+ * direction it points out of its structure. The gear goes on it face first.
+ */
+export interface Peg {
+  alliance: Alliance;
+  x: number;
+  y: number;
+  z: number;
+  out: { x: number; z: number };
+  length: number;
 }
 
 /** A cage hanging from the barge, for robots to climb: deep ones hang almost to the carpet, shallow ones higher. */
@@ -146,10 +188,25 @@ export interface StatusInfo {
   goalActive: boolean;
   label: string;
   light: GoalLight;
-  /** How far the alliance is toward its next bonus that is counted in game pieces. */
-  progress?: { value: number; goal: number };
+  /** How far the alliance is toward its next bonus that is counted in game pieces, or in another unit. */
+  progress?: { value: number; goal: number; unit?: string };
+  /** How other lit parts of the field look right now, by their tag, for games with more lights than the goal's. */
+  lights?: Record<string, GoalLight>;
   /** Which part of the driver-controlled period this is, counted from 1. Absent in auto and in practice. */
   stage?: { index: number; total: number };
+  /** What the STEAMWORKS score bar counts. Absent in other games. */
+  steamworks?: SteamworksStatus;
+}
+
+/** One alliance's counts on the 2017 score bar. */
+export interface SteamworksStatus {
+  /** Touchpads lit: robots ready for takeoff. */
+  touchpads: number;
+  /** Rotors turning. */
+  rotors: number;
+  /** Whole kPa of pressure, and ninths of a kPa toward the next: a high-goal fuel in teleop is 3, a low-goal one 1. */
+  kpa: number;
+  ninths: number;
 }
 
 export interface Bonus {
@@ -179,7 +236,7 @@ export interface GameRules {
 /** A game piece as the Change game screen draws it: its name, and a simple shape in its color. */
 export interface PieceCard {
   name: string;
-  shape: 'ball' | 'tube' | 'football';
+  shape: 'ball' | 'tube' | 'football' | 'gear';
   color: string;
 }
 
@@ -205,6 +262,15 @@ export interface GameDefinition {
     driverStationZ?: number;
     /** How high the field's low bars are above the carpet, if it has any. */
     lowBarClearance?: number;
+    /** The carpet's color, if not the usual grey. */
+    carpet?: string;
+    /**
+     * The game draws its own walls and floor tape: the plain perimeter is felt
+     * but not drawn, and the floor has no alliance zones or centre line.
+     */
+    ownWalls?: boolean;
+    /** Game pieces roll in and out through the ends of the field, past the alliance walls; only robots are held in there. */
+    openEnds?: boolean;
   };
   statics: BoxElement[];
   props: PropElement[];
@@ -236,7 +302,15 @@ export interface GameDefinition {
   cages?: CageSpot[];
   /** Reef faces robots can line up on to place coral, for games that have them. */
   reefFaces?: ReefFace[];
+  /** Pegs robots hang gears on, for games that have them. */
+  pegs?: Peg[];
   /** Game pieces each robot starts the match holding. */
   preload?: number;
+  /**
+   * The fuel in robots' hoppers stays loose: real balls held in by the hoppers'
+   * walls, tumbling as the robot drives and spilling out when overfull. Hoppers
+   * are drawn clear, so the fuel shows.
+   */
+  physicalHoppers?: boolean;
   createRules?: () => GameRules;
 }
