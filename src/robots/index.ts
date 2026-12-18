@@ -51,14 +51,20 @@ export function slugOf(robot: Pick<RobotDefinition, 'name'>): string {
 }
 
 /**
- * The id, and file name, a robot is saved under as an official robot: its
- * name as a file name, so saving it again updates the same robot. When an
- * official robot for another game already has that name, such as a team's
- * robot for each year, the game goes on the end, so that robot is left alone.
+ * The id, and file name, a robot is saved under as an official robot. An
+ * official robot for the same game with the same name keeps its own file,
+ * whatever that file is called, so saving an edited copy under that name
+ * updates the robot instead of adding a second one. Otherwise it is the name
+ * as a file name; when an official robot for another game already has that,
+ * such as a team's robot for each year, the game goes on the end, so that
+ * robot is left alone.
  */
 export function officialIdOf(robot: Pick<RobotDefinition, 'name' | 'game'>, officials: RobotDefinition[] = OFFICIAL_ROBOTS): string {
-  const id = slugOf(robot);
   const game = robot.game ?? 'rebuilt-2026';
+  const name = robot.name.trim().toLowerCase();
+  const same = officials.find((other) => gameOfRobot(other) === game && other.name.trim().toLowerCase() === name);
+  if (same) return same.id;
+  const id = slugOf(robot);
   const taken = officials.find((other) => other.id === id);
   return !taken || gameOfRobot(taken) === game ? id : `${id}-${game}`;
 }

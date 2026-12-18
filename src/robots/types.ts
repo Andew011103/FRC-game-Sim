@@ -72,6 +72,8 @@ export interface SwerveDef extends DrivetrainBase {
   type: 'swerve';
   /** Radians per second. */
   maxAngularSpeed: number;
+  /** Mecanum wheels rather than swerve modules: no steering to wait for, but slower sideways. */
+  mecanum?: boolean;
 }
 
 export interface TankDef extends DrivetrainBase {

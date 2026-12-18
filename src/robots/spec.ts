@@ -143,6 +143,7 @@ export const DRIVE_FIELDS: Record<'swerve' | 'tank', FieldSpec[]> = {
     { key: 'maxAccel', label: 'Acceleration', kind: 'number', default: 10, min: 2, max: 20, step: 0.5, unit: 'm/s²' },
     { key: 'grip', label: 'Tyre grip', kind: 'number', default: 1.15, min: 0.6, max: 1.6 },
     { key: 'maxAngularSpeed', label: 'Turn speed', kind: 'number', default: 6, min: 2, max: 16, step: 0.5, unit: 'rad/s' },
+    { key: 'mecanum', label: 'Mecanum wheels (nothing to steer, but slower sideways)', kind: 'boolean', default: false },
   ],
   tank: [
     { key: 'maxSpeed', label: 'Top speed', kind: 'number', default: 3.9, min: 1, max: 8, step: 0.1, unit: 'm/s' },

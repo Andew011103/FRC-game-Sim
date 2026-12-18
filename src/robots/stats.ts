@@ -246,7 +246,7 @@ export function robotTags(def: RobotDefinition, lowBarClearance: number): string
   const steamworks = gameOfRobot(def) === 'steamworks-2017';
   // In 2017 hardly anyone drove swerve, so it is the one that stands out; tank drive was the usual.
   if (steamworks) {
-    if (def.drivetrain.type === 'swerve') tags.push('Swerve drive');
+    if (def.drivetrain.type === 'swerve') tags.push(def.drivetrain.mecanum ? 'Mecanum drive' : 'Swerve drive');
   } else if (def.drivetrain.type === 'tank') tags.push('Tank drive');
   // Two tags are hard to tell from the parts alone, so an official robot may set them itself.
   if (def.dualIntake ?? of('intake').length >= 2) tags.push('Dual intake');

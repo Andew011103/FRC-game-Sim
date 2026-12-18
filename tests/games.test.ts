@@ -17,6 +17,16 @@ describe('official robots', () => {
     expect(officialIdOf({ name: 'Brand new', game: 'reefscape-2025' }, officials)).toBe('brand-new');
   });
 
+  it('an edited copy saved under an official robot\'s name updates that robot, whatever its file is called', () => {
+    const withYear = [...officials, { id: 'surf-city-vikings-steamworks-2017', name: 'Surf City Vikings', game: 'steamworks-2017' }] as RobotDefinition[];
+    expect(officialIdOf({ name: 'Surf City Vikings', game: 'steamworks-2017' }, withYear)).toBe('surf-city-vikings-steamworks-2017');
+    expect(officialIdOf({ name: ' surf city vikings ', game: 'steamworks-2017' }, withYear)).toBe('surf-city-vikings-steamworks-2017');
+    // A copy still called "... copy" is a robot of its own.
+    expect(officialIdOf({ name: 'Surf City Vikings copy', game: 'steamworks-2017' }, withYear)).toBe('surf-city-vikings-copy');
+    // The same name in another game is not that robot.
+    expect(officialIdOf({ name: 'Surf City Vikings' }, withYear)).toBe('surf-city-vikings');
+  });
+
   it("a robot named like another game's official robot gets its own file, leaving that robot alone", () => {
     expect(officialIdOf({ name: 'OP Robotics', game: 'reefscape-2025' }, officials)).toBe('op-robotics-reefscape-2025');
     expect(officialIdOf({ name: 'Kitbot (2025)' }, officials)).toBe('kitbot-2025-rebuilt-2026');

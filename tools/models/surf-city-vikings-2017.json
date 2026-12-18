@@ -1,0 +1,17 @@
+{
+  "frame": [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+  "origin": [696.5, 33, 389],
+  "skip": ["M4 x", "10-32", ".25-20", "832-1750", "217-2625-018", "217-4649-007", "217-2625-017"],
+  "proxy": [],
+  "tolerance": 2,
+  "maxSegments": 16,
+  "minSegments": 5,
+  "minCurved": 20,
+  "minHole": 20,
+  "minSolid": 30,
+  "minFace": 6,
+  "groups": {
+    "gearArm": ["Gear arm mk.4"],
+    "clear": ["HopperSidePlatePC"]
+  }
+}

@@ -871,6 +871,182 @@ describe('STEAMWORKS rope climbs', () => {
   });
 });
 
+describe('Spartan Robotics (971), 2017', () => {
+  beforeAll(() => initPhysics());
+  const SPARTAN = 'spartan-robotics-steamworks-2017';
+  const spares = (sim: SimWorld) => sim.pieces.heldBy.flatMap((holder, i) => (holder === OFF_FIELD && sim.pieces.shapes[i] === 'ball' ? [i] : []));
+
+  it('takes a row of fuel across its over-the-bumper intake as it drives over it', () => {
+    for (const speed of [0.15, 0.4]) {
+      const sim = new SimWorld(game(), { mode: 'practice' });
+      const robot = sim.addRobot(findRobot(SPARTAN), 0, { x: -2, z: 1, yaw: 0 });
+      run(sim, 0.1);
+      const row = spares(sim).slice(-7);
+      row.forEach((ball, n) => sim.pieces.release(ball, v3(-1.0, 0.07, 1 + (n - 3) * 0.12), v3()));
+      run(sim, 3, { ...NEUTRAL_INPUT, intake: true, driveY: speed });
+      expect(row.filter((ball) => robot.held.includes(ball)), `at ${speed}`).toHaveLength(7);
+      sim.dispose();
+    }
+  });
+
+  it('holds 70 fuel in its hopper over the dye rotor', () => {
+    const sim = new SimWorld(game(), { mode: 'practice' });
+    const robot = sim.addRobot(findRobot(SPARTAN), 0, { x: -2, z: 1, yaw: 0 });
+    run(sim, 0.1);
+    for (const ball of spares(sim).slice(-90)) robot.store(sim, ball);
+    run(sim, 2);
+    expect(robot.capacity()).toBe(70);
+    expect(robot.held).toHaveLength(70);
+    sim.dispose();
+  });
+
+  it('hangs the gear in its mail slot on a peg it drives onto, in a moment', () => {
+    const sim = new SimWorld(game(), { mode: 'practice' });
+    const peg = PEGS.find((p) => p.alliance === 'blue')!;
+    const robot = sim.addRobot(findRobot(SPARTAN), 0, { x: peg.x + peg.out.x * 0.9, z: peg.z + peg.out.z * 0.9, yaw: yawAlong(-peg.out.x, -peg.out.z) });
+    run(sim, 0.1);
+    expect(holderOf(robot).gear).not.toBeNull();
+    let hung = false;
+    for (let t = 0; t < 2.5 && !hung; t += SIM_DT) {
+      sim.step([{ ...NEUTRAL_INPUT, driveY: 0.25 }]);
+      hung = [...sim.pieces.pinned].some((i) => sim.pieces.shapes[i] === 'gear');
+    }
+    expect(hung).toBe(true);
+    sim.dispose();
+  });
+
+  it('climbs with the hanger tube on its intake in its 3.2 s, hanging front up', () => {
+    const sim = new SimWorld(game(), { mode: 'practice' });
+    const rope = ROPES.find((r) => r.alliance === 'blue' && r.k === 3)!;
+    const climber = findRobot(SPARTAN).subsystems.find((part) => part.type === 'climber')!;
+    const robot = sim.addRobot(findRobot(SPARTAN), 0, { x: rope.x - (climber.x as number), z: rope.z - (climber.z as number), yaw: 0 });
+    run(sim, 0.2);
+    let up = 0;
+    for (let t = 0; t < 5 && !up; t += SIM_DT) {
+      sim.step([{ ...NEUTRAL_INPUT, climbUp: true }]);
+      if (robot.climbLevel() >= 2) up = t;
+    }
+    expect(up).toBeGreaterThan(2.8);
+    expect(up).toBeLessThan(3.3);
+    // Its front, where the hanger is, is up.
+    expect(rotate(robot.rotation(), v3(1, 0, 0)).y).toBeGreaterThan(0.9);
+    sim.dispose();
+  });
+
+  it('shoots from a turret on its dye rotor, climbs in 3.2 s and has its EPA', () => {
+    const def = findRobot(SPARTAN);
+    const shooter = def.subsystems.find((part) => part.type === 'shooter')!;
+    expect(shooter.turret).toBe(true);
+    const stats = Object.fromEntries(robotStats(def).map((stat) => [stat.label, stat]));
+    expect(stats['Climb time'].text).toBe('3.2 s');
+    // Its true EPA, 148.2, on the scale where 1986 (196.6) is 100.
+    expect(def.epa).toBe(Math.round((148.2 / 196.6) * 1000) / 10);
+    expect(robotTags(def, 0)).toContain('Turret');
+  });
+});
+
+describe('Surf City Vikings (4276), 2017', () => {
+  beforeAll(() => initPhysics());
+  const VIKINGS = 'surf-city-vikings-steamworks-2017';
+  const spares = (sim: SimWorld) => sim.pieces.heldBy.flatMap((holder, i) => (holder === OFF_FIELD && sim.pieces.shapes[i] === 'ball' ? [i] : []));
+
+  /** The robot backed up to the blue boiler's face, `back` from it, slid `slide` along it from the middle. */
+  const atBoiler = (sim: SimWorld, back: number, slide: number) => {
+    const { low } = boilerGoals('blue');
+    const along = v3(low.b[0] - low.a[0], 0, low.b[1] - low.a[1]);
+    const length = Math.hypot(along.x, along.z);
+    const x = (low.a[0] + low.b[0]) / 2 + low.out[0] * back + (along.x / length) * slide;
+    const z = (low.a[1] + low.b[1]) / 2 + low.out[1] * back + (along.z / length) * slide;
+    return sim.addRobot(findRobot(VIKINGS), 0, { x, z, yaw: yawAlong(low.out[0], low.out[1]) });
+  };
+
+  /** Fuel shot into the high goal and fuel fired, over `runs` loads of 30 shot for 6 s from a spot by the boiler. */
+  const shootFrom = (back: number, slide: number, runs: number) => {
+    let made = 0;
+    let fired = 0;
+    for (let k = 0; k < runs; k++) {
+      const sim = new SimWorld(game(), { mode: 'practice' });
+      const robot = atBoiler(sim, back, slide);
+      run(sim, 0.2 + k * 0.37);
+      for (const ball of spares(sim).slice(-30)) robot.store(sim, ball);
+      run(sim, 0.5);
+      const start = robot.held.length;
+      run(sim, 6, { ...NEUTRAL_INPUT, shoot: true });
+      run(sim, 4);
+      made += sim.match!.counted('blue', 'highFuel');
+      fired += start - robot.held.length;
+      sim.dispose();
+    }
+    return { made, fired };
+  };
+
+  it('fires four a second and makes about 70% backed flush against the middle of the boiler', () => {
+    const { made, fired } = shootFrom(0.51, 0, 8);
+    // Four a second for the 6 s, eight times over.
+    expect(fired / 8 / 6).toBeCloseTo(4, 0);
+    expect(made / fired).toBeGreaterThan(0.6);
+    expect(made / fired).toBeLessThan(0.8);
+  });
+
+  it('holds its fire away from the boiler wall or off toward its ends', () => {
+    expect(shootFrom(0.65, 0, 1).fired).toBe(0);
+    expect(shootFrom(1.5, 0, 1).fired).toBe(0);
+    expect(shootFrom(0.51, 0.4, 1).fired).toBe(0);
+    expect(shootFrom(0.51, -0.4, 1).fired).toBe(0);
+  });
+
+  it('drives on mecanum wheels: at once in any direction, but slower sideways', () => {
+    const sim = new SimWorld(game(), { mode: 'practice' });
+    const robot = sim.addRobot(findRobot(VIKINGS), 0, { x: 0, z: -2.5, yaw: 0 });
+    run(sim, 0.2);
+    /** Metres a second over the last part of a run with the sticks held. */
+    const speed = (input: Partial<DriverInput>) => {
+      run(sim, 0.8, { ...NEUTRAL_INPUT, ...input });
+      const from = robot.position();
+      run(sim, 0.3, { ...NEUTRAL_INPUT, ...input });
+      return Math.hypot(robot.position().x - from.x, robot.position().z - from.z) / 0.3;
+    };
+    // Moving almost straight away, with no modules to swing round first.
+    const start = robot.position();
+    run(sim, 0.1, { ...NEUTRAL_INPUT, driveX: 1 });
+    expect(Math.abs(robot.position().z - start.z)).toBeGreaterThan(0.005);
+    const side = speed({ driveX: 1 });
+    run(sim, 1.5);
+    const forward = speed({ driveY: 1 });
+    expect(side / forward).toBeGreaterThan(0.6);
+    expect(side / forward).toBeLessThan(0.8);
+    sim.dispose();
+  });
+
+  it('hangs a gear on a peg it drives onto', () => {
+    const sim = new SimWorld(game(), { mode: 'practice' });
+    const peg = PEGS.find((p) => p.alliance === 'blue')!;
+    const robot = sim.addRobot(findRobot(VIKINGS), 0, { x: peg.x + peg.out.x * 0.9, z: peg.z + peg.out.z * 0.9, yaw: yawAlong(-peg.out.x, -peg.out.z) });
+    run(sim, 0.1);
+    expect(holderOf(robot).gear).not.toBeNull();
+    let hung = false;
+    // Its mecanum drive is driven field-centric, so the stick points toward the peg.
+    for (let t = 0; t < 3 && !hung; t += SIM_DT) {
+      sim.step([{ ...NEUTRAL_INPUT, driveY: -peg.out.x * 0.25, driveX: -peg.out.z * 0.25 }]);
+      hung = [...sim.pieces.pinned].some((i) => sim.pieces.shapes[i] === 'gear');
+    }
+    expect(hung).toBe(true);
+    sim.dispose();
+  });
+
+  it('places a gear in its 0.3 s, fires four a second, picks gears off the floor, drives mecanum and has its EPA', () => {
+    const def = findRobot(VIKINGS);
+    const gear = def.subsystems.find((part) => part.type === 'gear')!;
+    const stats = Object.fromEntries(robotStats(def).map((stat) => [stat.label, stat]));
+    expect(stats['Gear placement'].text).toBe(`${(gear.placeTime as number).toFixed(2)} s`);
+    expect(stats['Fire rate'].text).toBe('4.0 per s');
+    // Its true EPA, 97.9, on the scale where 1986 (196.6) is 100.
+    expect(def.epa).toBe(Math.round((97.9 / 196.6) * 1000) / 10);
+    expect(robotTags(def, 0)).toEqual(expect.arrayContaining(['Mecanum drive', 'Ground gear intake']));
+    expect(robotTags(def, 0)).not.toContain('Swerve drive');
+  });
+});
+
 describe('STEAMWORKS front intakes', () => {
   beforeAll(() => initPhysics());
 

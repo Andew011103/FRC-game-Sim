@@ -23,6 +23,8 @@ export interface SwerveContext {
 export const STEER_RATE = 15;
 /** A module drives once its wheel points within this of the way it should go. */
 const ALIGNED = (25 * Math.PI) / 180;
+/** How fast mecanum wheels drive the robot sideways, as a share of forward: their rollers slip. */
+export const MECANUM_STRAFE = 0.7;
 
 /** Turns stick input into a direction and speed for each swerve module. */
 export function swerveCommands(def: SwerveDef, input: DriverInput, ctx: SwerveContext): WheelCommand[] {
@@ -46,6 +48,13 @@ export function swerveCommands(def: SwerveDef, input: DriverInput, ctx: SwerveCo
   }
   vx *= def.maxSpeed;
   vz *= def.maxSpeed;
+  if (def.mecanum) {
+    // Mecanum wheels go sideways slower than forward.
+    const right = flatten(rotate(ctx.rot, v3(0, 0, 1)));
+    const side = (vx * right.x + vz * right.z) * (1 - MECANUM_STRAFE);
+    vx -= right.x * side;
+    vz -= right.z * side;
+  }
   const omega = -input.turn * def.maxAngularSpeed;
 
   // Each module's velocity is the chassis velocity plus its share of the spin.
@@ -72,11 +81,12 @@ export function swerveCommands(def: SwerveDef, input: DriverInput, ctx: SwerveCo
       want = v3(-want.x, 0, -want.z);
       sign = -1;
     }
-    // It swings toward that at the module's own rate.
+    // It swings toward that at the module's own rate. Mecanum wheels push any way at once, with nothing to steer.
     const now = Math.atan2(current.z, current.x);
     const error = Math.atan2(want.z, want.x) - now;
     const wrapped = Math.atan2(Math.sin(error), Math.cos(error));
-    const step = Math.max(-STEER_RATE * ctx.dt, Math.min(STEER_RATE * ctx.dt, wrapped));
+    const turnLimit = def.mecanum ? Infinity : STEER_RATE * ctx.dt;
+    const step = Math.max(-turnLimit, Math.min(turnLimit, wrapped));
     const angle = now + step;
     const pointing = v3(Math.cos(angle), 0, Math.sin(angle));
     ctx.lastDirs[i] = pointing;

@@ -18,11 +18,14 @@ step_path, out_path, config_path = sys.argv[1], sys.argv[2], sys.argv[3]
 with open(config_path, encoding='utf-8') as f:
     CFG = json.load(f)
 
-MIN_SOLID = CFG.get('minSolid', 25.0)      # mm: solids smaller than this across are left out
-MIN_HOLE = CFG.get('minHole', 12.0)        # mm: holes smaller than this are filled in
-MIN_FACE = CFG.get('minFace', 4.0)         # mm: faces smaller than this are left out
-MIN_CURVED = CFG.get('minCurved', 12.0)    # mm: curved faces smaller than this are left out
-TOL = CFG.get('tolerance', 0.8)            # mm: how far a chord may stray from an arc
+# mm in each unit of the file: 1 for a file in millimetres, 25.4 for one in inches. The sizes below
+# are all in mm, whatever the file's unit.
+UNIT = CFG.get('unitScale', 1.0)
+MIN_SOLID = CFG.get('minSolid', 25.0) / UNIT      # mm: solids smaller than this across are left out
+MIN_HOLE = CFG.get('minHole', 12.0) / UNIT        # mm: holes smaller than this are filled in
+MIN_FACE = CFG.get('minFace', 4.0) / UNIT         # mm: faces smaller than this are left out
+MIN_CURVED = CFG.get('minCurved', 12.0) / UNIT    # mm: curved faces smaller than this are left out
+TOL = CFG.get('tolerance', 0.8) / UNIT            # mm: how far a chord may stray from an arc
 MAX_SEGS = CFG.get('maxSegments', 36)      # most segments in a full circle
 MIN_SEGS = CFG.get('minSegments', 6)
 DEFAULT_COLOR = CFG.get('defaultColor', [0.62, 0.64, 0.67])
@@ -33,6 +36,8 @@ GROUPS = CFG.get('groups', {})             # group name -> product names (prefix
 # hinged flap drawn in the same part as the frame it is hinged to.
 REGIONS = CFG.get('regions', {})
 RECOLOR = CFG.get('recolor', [])           # [name prefix, [r, g, b]] for parts with no color of their own
+PAINT = CFG.get('paint', [])               # [name prefix, [r, g, b]] for parts drawn in that color whatever the CAD says
+OWN_COLORS = CFG.get('ownColors', True)    # false: the CAD's own colors are ignored, for CAD colored by part type rather than as built
 
 t0 = time.time()
 data = open(step_path, 'rb').read()
@@ -525,7 +530,7 @@ def surface_map(sid):
     if t == 'CONICAL_SURFACE':
         o, x, y, z = placement(a[1])
         r, ang = a[2], a[3] * (math.pi / 180 if DEGREES else 1)
-        scale = max(r, 1.0)
+        scale = max(r, 1.0 / UNIT)
         ca, sa = math.cos(ang), math.sin(ang)
 
         def uv(p):
@@ -889,7 +894,8 @@ for eid in kinds.get('SHAPE_DEFINITION_REPRESENTATION', []):
     sdr[int(a[0])] = int(a[1])
 for eid in kinds.get('NEXT_ASSEMBLY_USAGE_OCCURRENCE', []):
     a = get(eid)[1]
-    nauo[eid] = (int(a[3]), int(a[4]), a[1] or '')
+    # Some exports leave every occurrence's name blank: the part is then known by its product's name.
+    nauo[eid] = (int(a[3]), int(a[4]), (a[1] or '').strip())
 for eid in kinds.get('CONTEXT_DEPENDENT_SHAPE_REPRESENTATION', []):
     a = get(eid)[1]
     cdsr.append((int(a[0]), int(a[1])))
@@ -1039,9 +1045,10 @@ print(f'{len(instances)} solid instances from {len(roots)} roots', flush=True)
 
 # ---- Frame: CAD millimetres to robot metres ----
 F = CFG['frame']            # rows: robot x, y, z as CAD axis combinations
-O = CFG['origin']           # CAD point, mm, that becomes the robot's origin (frame centre at the floor)
-TO_ROBOT = [[F[0][0] / 1000, F[0][1] / 1000, F[0][2] / 1000, 0], [F[1][0] / 1000, F[1][1] / 1000, F[1][2] / 1000, 0],
-            [F[2][0] / 1000, F[2][1] / 1000, F[2][2] / 1000, 0], [0, 0, 0, 1]]
+O = [c / UNIT for c in CFG['origin']]  # CAD point, mm, that becomes the robot's origin (frame centre at the floor), in the file's units
+K = UNIT / 1000
+TO_ROBOT = [[F[0][0] * K, F[0][1] * K, F[0][2] * K, 0], [F[1][0] * K, F[1][1] * K, F[1][2] * K, 0],
+            [F[2][0] * K, F[2][1] * K, F[2][2] * K, 0], [0, 0, 0, 1]]
 TO_ROBOT = mmul(TO_ROBOT, [[1, 0, 0, -O[0]], [0, 1, 0, -O[1]], [0, 0, 1, -O[2]], [0, 0, 0, 1]])
 ROT = [[F[i][j] for j in range(3)] + [0] for i in range(3)] + [[0, 0, 0, 1]]
 
@@ -1105,9 +1112,10 @@ for n_done, (sid, m, path) in enumerate(instances):
     rot = mmul(ROT, m)
     leaf = path[-1]
     fallback = next((c for prefix, c in RECOLOR if any(n.startswith(prefix) for n in path)), DEFAULT_COLOR)
+    paint = next((c for prefix, c in PAINT if any(n.startswith(prefix) for n in path)), None)
     ntri = 0
     for (pts, nrms, tris), colour in faces:
-        colour = colour or fallback
+        colour = paint or (colour if OWN_COLORS else None) or fallback
         base = len(target['pos']) // 3
         for p in pts:
             target['pos'].extend(apply(full, p))

@@ -51,6 +51,11 @@ interface ShooterSettings extends Shape {
    * what top speed reaches at that angle, shots fall short.
    */
   fixedHood: boolean;
+  /**
+   * The one distance from the goal it shoots from, such as backed up against
+   * the goal's wall; 0 for any distance. It holds its fire anywhere else.
+   */
+  shotDistance?: number;
   slowInAuto: boolean;
   autoRate: number;
   tiltCorrection: boolean;
@@ -126,6 +131,8 @@ const DRIFT_SMOOTHING = 0.1;
 const DUMPER_RECENTER = 0.7;
 /** A fixed shooter holds its fire until the robot points this close to the target. */
 const FIRE_WINDOW = 3 * DEG;
+/** How far from its one shooting distance a shooter that has one still fires. */
+export const SHOT_SPOT_TOLERANCE = 0.08;
 /** A piece leaves this far along the launch direction from the top of the box. */
 const RELEASE_OFFSET = 0.12;
 /** The share of its speed a shot keeps when it is blocked the moment it leaves. */
@@ -295,6 +302,11 @@ class Shooter implements Subsystem {
     this.aimingToPass = aim?.pass === true;
     if (!aim) return { muzzle, bearing: null, speed: s.speed, pitch: fixedPitch };
     const target = aim.point;
+    // A shooter made to shoot from one spot holds its fire anywhere else.
+    const spot = s.shotDistance ?? 0;
+    if (spot > 0 && !aim.pass && Math.abs(Math.hypot(target.x - muzzle.x, target.z - muzzle.z) - spot) > SHOT_SPOT_TOLERANCE) {
+      return { muzzle, bearing: Math.atan2(-(target.z - muzzle.z), target.x - muzzle.x), speed: s.speed, pitch: fixedPitch, hold: true };
+    }
     // A pass is lobbed to a spot on the floor, so its speed always suits the distance.
     const ranging = s.autoRange || s.fixedHood || aim.pass;
 
@@ -573,6 +585,16 @@ export const shooterSpec: SubsystemSpec = {
         default: false,
       },
       { key: 'autoRange', label: 'Adjusts speed and angle for distance', kind: 'boolean', default: false, hideIf: 'fixedHood' },
+      {
+        key: 'shotDistance',
+        label: 'Only shoots from this distance to the goal, such as backed against it (0 for any)',
+        kind: 'number',
+        default: 0,
+        min: 0,
+        max: 10,
+        step: 0.05,
+        unit: 'm',
+      },
       { key: 'spread', label: 'Inaccuracy', kind: 'number', default: 1.5, min: 0, max: 15, unit: '°' },
       { key: 'moveAccuracy', label: 'Shoot on the Move', kind: 'number', default: 50, min: 0, max: 100, step: 1, unit: '%' },
       { key: 'tiltCorrection', label: 'Corrects for the robot leaning (on the bump or on fuel)', kind: 'boolean', default: false },

@@ -1,0 +1,142 @@
+{
+  "unitScale": 25.4,
+  "frame": [
+    [
+      0,
+      0,
+      -1
+    ],
+    [
+      0,
+      1,
+      0
+    ],
+    [
+      1,
+      0,
+      0
+    ]
+  ],
+  "origin": [
+    0,
+    -6,
+    0
+  ],
+  "skip": [
+    "BALL",
+    "2017 GEAR",
+    "Bumper",
+    "SHCS",
+    "BHCS",
+    "FHCS",
+    "Nylon-Insert Locknut",
+    "SAE Washer",
+    "No 8 Aluminum Spacer",
+    "No 10 Aluminum Spacer",
+    "Dowel Pins",
+    "VexPro_Hex Spacers",
+    "Flush-Mount",
+    "91355a",
+    "91290a",
+    "90044a",
+    "94540a",
+    "97633a",
+    "1_2in",
+    "spartan sensor board space claim",
+    "RoboRio",
+    "Jetson_TK1",
+    "Victor SP",
+    "Power Distribution Board",
+    "63Rnnn",
+    "S1-X-250",
+    "91251A907",
+    "91565A859",
+    "971-17-P-0277_420 serializer gear",
+    "WCP-0971",
+    "WCP-0030",
+    "3547S",
+    "a_6t16",
+    "PINL-"
+  ],
+  "proxy": [
+    "217-4775",
+    "217-4048"
+  ],
+  "ownColors": false,
+  "defaultColor": [
+    0.74,
+    0.76,
+    0.79
+  ],
+  "paint": [
+    [
+      "971-17-A-4400_shooter wheel",
+      [
+        0.98,
+        0.84,
+        0.1
+      ]
+    ],
+    [
+      "Victor SP",
+      [
+        0.12,
+        0.12,
+        0.13
+      ]
+    ],
+    [
+      "217-4347 775pro",
+      [
+        0.2,
+        0.2,
+        0.22
+      ]
+    ],
+    [
+      "IFI_VERSA PLANETARY",
+      [
+        0.25,
+        0.26,
+        0.28
+      ]
+    ],
+    [
+      "battery",
+      [
+        0.12,
+        0.12,
+        0.13
+      ]
+    ]
+  ],
+  "tolerance": 3,
+  "maxSegments": 14,
+  "minSegments": 5,
+  "minCurved": 30,
+  "minHole": 25,
+  "minSolid": 50,
+  "minFace": 8,
+  "groups": {
+    "slotClear": [
+      "971-17-P-0479_Servo Gear Slot Lexan",
+      "971-17-P-0482_Mailslot Door",
+      "971-17-P-0484_Frilled Lizard"
+    ],
+    "slot": [
+      "971-17-A-7700_Servo Gear Slot"
+    ],
+    "intake": [
+      "971-17-A-4200_Intake arm Assembly"
+    ],
+    "turret": [
+      "971-17-A-7400_Counter-Rotating Shooter Turret",
+      "971-17-A-4500_shooter assembly"
+    ],
+    "clear": [
+      "971-17-P-0442_Hopper Lexan",
+      "971-17-P-0283_Lexan Drum half",
+      "971-17-P-0406_Lexan Ball Swoop"
+    ]
+  }
+}

@@ -1223,8 +1223,10 @@ function poseMovingParts(view: RobotView): void {
     const out = Math.min(1, Math.max(0, subsystem.deployFraction?.() ?? 0));
     // Eased, as a pneumatic cylinder starts and stops hard but not instantly.
     const eased = out * out * (3 - 2 * out);
-    if (part.kind === 'slide') moving.group.position.set(part.by[0] * eased, part.by[1] * eased, part.by[2] * eased);
-    else moving.group.rotation.z = part.stowed + (part.out - part.stowed) * eased;
+    if (part.kind === 'slide') {
+      const [fx, fy, fz] = part.from ?? [0, 0, 0];
+      moving.group.position.set(fx + (part.by[0] - fx) * eased, fy + (part.by[1] - fy) * eased, fz + (part.by[2] - fz) * eased);
+    } else moving.group.rotation.z = part.stowed + (part.out - part.stowed) * eased;
   }
 }
 

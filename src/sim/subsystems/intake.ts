@@ -46,10 +46,15 @@ const OUT_SPEED_JITTER = 0.12;
  * Picks up loose game pieces that touch its box while the intake button is
  * held. If it can outtake, the outtake button pushes held pieces back out.
  */
+/** How long a plain intake takes to come all the way out, or to go back in. */
+const DEPLOY_SECONDS = 0.3;
+
 class Intake implements Subsystem {
   readonly type = 'intake';
   readonly parts: PartView[];
   private cooldown = 0;
+  /** How far out a plain intake is, from 0 (in) to 1 (out). */
+  private extent = 0;
   /** Where across the box the last outtaken piece left from. */
   private lastSlot = -1;
   private readonly center: Vec3;
@@ -118,6 +123,11 @@ class Intake implements Subsystem {
 
   step(ctx: SubsystemContext): void {
     const { sim, robot, input, dt } = ctx;
+    // A plain intake comes out while it runs, as one on a slide or arm does, and goes back in after.
+    if (!this.switchable) {
+      const running = input.intake || (input.outtake && this.settings.outtake);
+      this.extent = Math.min(1, Math.max(0, this.extent + (running ? dt : -dt) / DEPLOY_SECONDS));
+    }
     // One of a set used in turn works only while it is the one in use.
     if (this.switchable && robot.intakeInUse() !== this) {
       this.parts[0].visible = false;
@@ -172,12 +182,13 @@ class Intake implements Subsystem {
 
   /** How far out it is: one used in turn comes out with the side of the hopper that grows toward it. */
   deployFraction(): number {
-    if (!this.switchable) return 0;
+    if (!this.switchable) return this.extent;
     return Math.max(0, ...this.robot.subsystems.map((subsystem) => subsystem.outToward?.(this.intakeSide) ?? 0));
   }
 
   reset(): void {
     this.cooldown = 0;
+    this.extent = 0;
     this.parts[0].visible = false;
   }
 }

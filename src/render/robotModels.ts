@@ -16,7 +16,8 @@ import type { RobotDefinition } from '../robots/types';
  *   `stowed` and `out` are its turn put away and all the way out, from where the CAD has
  *   it, in radians (less than 0 tips its top forward).
  * - slide: moves by `by` (x, y, z, in metres) from where the mesh has it as what it follows
- *   comes out, such as a side intake with its side of the hopper.
+ *   comes out, such as a side intake with its side of the hopper. For CAD drawn with it out,
+ *   `from` is where it is put away instead, again from where the mesh has it.
  * What a fold or slide follows is the robot's hopper, gear holder or intake: with `nth`, the
  * nth of them as the robot lists them, counting from 0.
  */
@@ -24,7 +25,7 @@ type Follows = { follows?: 'hopper' | 'gear' | 'intake'; nth?: number };
 export type MovingPart =
   | { kind: 'turret'; pivot: [number, number]; turn: number }
   | ({ kind: 'fold'; pivot: [number, number]; stowed: number; out: number } & Follows)
-  | ({ kind: 'slide'; by: [number, number, number] } & Follows);
+  | ({ kind: 'slide'; by: [number, number, number]; from?: [number, number, number] } & Follows);
 
 interface ModelEntry {
   file: string;
@@ -38,6 +39,25 @@ interface ModelEntry {
 }
 
 const MODELS: Record<string, ModelEntry> = {
+  'surf-city-vikings-steamworks-2017': {
+    file: 'models/surf-city-vikings-2017.bin',
+    clear: ['clear'],
+  },
+  // The shooter turns on its turret, a Silverthin bearing on top of the dye rotor's middle column,
+  // 1 in ahead of the middle of the robot. The CAD has it firing forward, over the camera.
+  // The intake, with the hanger tube it climbs with, slides out over the front bumper; the CAD has
+  // it out, so it is drawn 0.14 m back until the intake runs. The gear's mail slot rides on the
+  // same slide, but is drawn where it is with the intake in, holding the gear where the robot does.
+  'spartan-robotics-steamworks-2017': {
+    file: 'models/spartan-robotics-2017.bin',
+    moving: {
+      turret: { kind: 'turret', pivot: [0.025, 0], turn: 0 },
+      intake: { kind: 'slide', by: [0, 0, 0], from: [-0.14, 0, 0], follows: 'intake' },
+      slot: { kind: 'slide', by: [-0.14, 0, 0], from: [-0.14, 0, 0], follows: 'intake' },
+      slotClear: { kind: 'slide', by: [-0.14, 0, 0], from: [-0.14, 0, 0], follows: 'intake' },
+    },
+    clear: ['clear', 'slotClear'],
+  },
   // The hopper's front ('frontmag' in the CAD): a frame of tubes that turns on bushings just
   // behind the intake rollers, pushed by a ¾ in by 2 in pneumatic cylinder. The CAD has it out,
   // with the cylinder extended; with the cylinder in, its stroke turns it back 37°, inside the
